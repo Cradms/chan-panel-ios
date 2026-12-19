@@ -1,6 +1,6 @@
 # CHAN-Panel iOS
 
-长安汽车第三方控车客户端是基于 **CHAN-Panel 1.1.5 (183)** 的 iOS 原生复刻（SwiftUI，iOS 16+，无第三方依赖），当前版本 **1.3.0 (185)**。蓝牙数字钥匙页面恢复为独立 `CHANVK1` 导入导出、原生 BLE 探测与握手接口。
+长安汽车第三方控车客户端是基于 **CHAN-Panel 1.1.5 (183)** 的 iOS 原生复刻（SwiftUI，iOS 16+，无第三方依赖），当前版本 **1.4.0 (186)**。蓝牙数字钥匙页面恢复为独立 `CHANVK1` 导入导出、原生 BLE 探测与握手接口。
 
 对应 Android APK：`io.github.aw1y2z.changan`，25,220,430 字节，SHA256 `79C718E4241703E64083E91434F139730CAA6C5B42FF72DB6F13B6B463F21A2C`。
 

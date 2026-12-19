@@ -11,16 +11,18 @@ targets:
     platform: iOS
     sources:
       - path: ChanPanel
+      - path: Shared
     dependencies:
       - target: ChanPanelWidgetExtension
         embed: true
     settings:
       base:
         INFOPLIST_FILE: ChanPanel/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ChanPanel/ChanPanel.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: io.github.aw1y2z.changan
         PRODUCT_NAME: ChanPanel
-        MARKETING_VERSION: "1.3.0"
-        CURRENT_PROJECT_VERSION: "185"
+        MARKETING_VERSION: "1.4.0"
+        CURRENT_PROJECT_VERSION: "186"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         ENABLE_BITCODE: "NO"
@@ -34,13 +36,15 @@ targets:
     platform: iOS
     sources:
       - path: ChanPanelWidget
+      - path: Shared
     settings:
       base:
         INFOPLIST_FILE: ChanPanelWidget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ChanPanelWidget/ChanPanelWidget.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: io.github.aw1y2z.changan.widget
         PRODUCT_NAME: ChanPanelWidgetExtension
-        MARKETING_VERSION: "1.3.0"
-        CURRENT_PROJECT_VERSION: "185"
+        MARKETING_VERSION: "1.4.0"
+        CURRENT_PROJECT_VERSION: "186"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         APPLICATION_EXTENSION_API_ONLY: "YES"

@@ -598,22 +598,59 @@ final class ChanAPI {
         return await sendXiaoanRaw(code: code, type: "0", label: action.label)
     }
 
-    /// 远程全景拍照：m.iov 通道，cmd 固定 "0"，type 固定 "photograph"。
+    /// 远程全景拍照：有引力域开放账号时优先走免 PIN 的 VCS；无 PIN 车不再强制弹控车码。
     func sendPhotograph() async -> ControlOutcome {
         if SessionStore.xiaoanToken.isEmpty && SessionStore.uniToken.isEmpty {
             return ControlOutcome(ok: false, message: "请先登录引力域或小安账号后远程拍照", taskId: "")
         }
-        if SessionStore.controlPin.isEmpty {
-            return ControlOutcome(ok: false, message: "请先填写 6 位控车码", taskId: "")
+        if SessionStore.hasVCS {
+            let vcs = await sendVcsPhotograph()
+            if vcs.ok { return vcs }
         }
-        let outcome = await sendXiaoanRaw(code: "0", type: "photograph", label: "拍照", successMessage: "拍照指令已下发，约 30 秒后可刷新查看")
-        return outcome
+        if SessionStore.controlPin.isEmpty {
+            // 车端未设置控车码：不拦在前端，尝试开放平台免密路径与 m.iov 无 PIN 载荷。
+            return await sendXiaoanRaw(code: "0", type: "photograph", label: "拍照",
+                                       successMessage: "拍照指令已下发，约 30 秒后可刷新查看",
+                                       allowEmptyPin: true)
+        }
+        return await sendXiaoanRaw(code: "0", type: "photograph", label: "拍照",
+                                   successMessage: "拍照指令已下发，约 30 秒后可刷新查看")
+    }
+
+    /// 参考长安车控 4.7.3 的开放平台免 PIN 路径（m1mgmtlj）：POST car-control/<cmd>，不带 pin/pinVerifyCode。
+    private func sendVcsPhotograph() async -> ControlOutcome {
+        guard !carId.isEmpty else { return ControlOutcome(ok: false, message: "还没有选中车辆", taskId: "") }
+        let candidates: [(path: String, cmd: String)] = [
+            ("photograph", "photograph"), ("takePhoto", "takePhoto"),
+            ("photograph", "takePhoto"), ("takePhoto", "photograph")
+        ]
+        var last = ControlOutcome(ok: false, message: "拍照指令下发失败", taskId: "")
+        for item in candidates {
+            let body = "{\"mapArgsJson\":\"{}\",\"senderType\":\"APP\",\"cmd\":\"\(item.cmd)\",\"carId\":\"\(escapeJSON(carId))\"}"
+            let resp = await postJsonVcs("/openc-apigw/vrtm-agent/api/v2/open/car-control/\(item.path)", body)
+            guard let root = jsonObject(resp) else {
+                last = ControlOutcome(ok: false, message: "网络异常，指令未下发", taskId: "")
+                continue
+            }
+            let code = (root["code"] as? NSNumber)?.intValue ?? -1
+            if code == 0 {
+                var taskId = ""
+                if let d = root["data"] as? [String: Any] { taskId = d["taskId"] as? String ?? "" }
+                else if let s = root["data"] as? String { taskId = s }
+                return ControlOutcome(ok: true, message: "拍照指令已下发，约 30 秒后可刷新查看", taskId: taskId)
+            }
+            last = ControlOutcome(ok: false, message: "拍照指令下发失败(\(code))：\(root["msg"] as? String ?? "")", taskId: "")
+        }
+        return last
     }
 
     private func sendXiaoanRaw(code: String, type: String, label: String,
-                               successMessage: String? = nil) async -> ControlOutcome {
+                               successMessage: String? = nil,
+                               allowEmptyPin: Bool = false) async -> ControlOutcome {
         let pin = SessionStore.controlPin
-        if pin.isEmpty { return ControlOutcome(ok: false, message: "请先填写控车码", taskId: "") }
+        if pin.isEmpty && !allowEmptyPin {
+            return ControlOutcome(ok: false, message: "请先填写控车码", taskId: "")
+        }
         var q = await readParams()
         q.append(("carId", carId))
         guard let token = q.first(where: { $0.0 == "token" })?.1, !token.isEmpty else {
@@ -623,51 +660,73 @@ final class ChanAPI {
         guard let pubB64 = jsonObject(keyResp)?["data"] as? String, !pubB64.isEmpty else {
             return ControlOutcome(ok: false, message: "获取加密公钥失败，请重试", taskId: "")
         }
-        let pvResp = await xiaoanPost("/app2/api/control/createPinVerifyCode", await readParams())
-        guard let pv = jsonObject(pvResp)?["data"] as? String, !pv.isEmpty else {
-            return ControlOutcome(ok: false, message: "获取控车校验码失败，请重试", taskId: "")
-        }
-        let plain = "{\"cmd\":\"\(escapeJSON(code))\",\"type\":\"\(escapeJSON(type))\",\"notifyTuType\":\"0\",\"pin\":\"\(escapeJSON(pin))\",\"pinVerifyCode\":\"\(escapeJSON(pv))\"}"
-        guard let s = RSACrypto.encryptOAEP(plain, publicKeyBase64: pubB64) else {
-            return ControlOutcome(ok: false, message: "指令加密失败", taskId: "")
-        }
-        var form = await readParams()
-        form.append(("carId", carId))
-        form.append(("s", s))
-        let resp = await xiaoanPost("/app2/api/v3/control/execute", form)
-        guard let root = jsonObject(resp) else { return ControlOutcome(ok: false, message: "网络异常，指令未下发", taskId: "") }
-        let rc = (root["code"] as? NSNumber)?.intValue ?? -1
-        if rc != 0 {
-            let msg = (rc == 3 || rc == 21) ? "控车码错误，请重新填写" : (root["msg"] as? String ?? "指令下发失败(\(rc))")
-            return ControlOutcome(ok: false, message: msg, taskId: "")
-        }
-        var taskId = ""
-        var requestId = ""
-        if let d = root["data"] as? [String: Any] {
-            taskId = d["taskId"] as? String ?? d["id"] as? String ?? ""
-            requestId = d["requestId"] as? String ?? ""
-        } else if let s = root["data"] as? String { taskId = s }
-        if let fixed = successMessage {
-            return ControlOutcome(ok: true, message: fixed, taskId: taskId)
-        }
-        if !taskId.isEmpty {
-            for _ in 0..<12 {
-                var q2 = await readParams()
-                q2.append(("carId", carId))
-                q2.append(("taskId", taskId))
-                if !requestId.isEmpty { q2.append(("requestId", requestId)) }
-                let info = await xiaoanPost("/app2/api/car/getControlInfo", q2)
-                if let ir = jsonObject(info), (ir["code"] as? NSNumber)?.intValue == 0,
-                   let d = ir["data"] as? [String: Any] {
-                    let st = (d["cmdStatus"] as? String ?? d["status"] as? String ?? "").lowercased()
-                    if st == "completed" || st == "success" {
-                        return ControlOutcome(ok: true, message: "「\(label)」执行成功", taskId: taskId)
-                    }
-                }
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
+        var pv = ""
+        if !pin.isEmpty || allowEmptyPin {
+            let pvResp = await xiaoanPost("/app2/api/control/createPinVerifyCode", await readParams())
+            pv = jsonObject(pvResp)?["data"] as? String ?? ""
+            if pv.isEmpty && !allowEmptyPin {
+                return ControlOutcome(ok: false, message: "获取控车校验码失败，请重试", taskId: "")
             }
         }
-        return ControlOutcome(ok: true, message: "「\(label)」指令已下发", taskId: taskId)
+        var plains: [String] = []
+        if pin.isEmpty && allowEmptyPin {
+            // 无控车码车辆：先按纯 type=photograph 下发，再兼容空 pin + pinVerifyCode 的服务端实现。
+            plains.append("{\"cmd\":\"\(escapeJSON(code))\",\"type\":\"\(escapeJSON(type))\",\"notifyTuType\":\"0\"}")
+            plains.append("{\"cmd\":\"\(escapeJSON(code))\",\"type\":\"\(escapeJSON(type))\",\"notifyTuType\":\"0\",\"pin\":\"\",\"pinVerifyCode\":\"\(escapeJSON(pv))\"}")
+            plains.append("{\"cmd\":\"\(escapeJSON(code))\",\"type\":\"\(escapeJSON(type))\",\"notifyTuType\":\"0\",\"pin\":\"\",\"pinVerifyCode\":\"\"}")
+        } else {
+            plains.append("{\"cmd\":\"\(escapeJSON(code))\",\"type\":\"\(escapeJSON(type))\",\"notifyTuType\":\"0\",\"pin\":\"\(escapeJSON(pin))\",\"pinVerifyCode\":\"\(escapeJSON(pv))\"}")
+        }
+        var lastMsg = "指令下发失败"
+        for plain in plains {
+            guard let s = RSACrypto.encryptOAEP(plain, publicKeyBase64: pubB64) else {
+                return ControlOutcome(ok: false, message: "指令加密失败", taskId: "")
+            }
+            var form = await readParams()
+            form.append(("carId", carId))
+            form.append(("s", s))
+            let resp = await xiaoanPost("/app2/api/v3/control/execute", form)
+            guard let root = jsonObject(resp) else {
+                lastMsg = "网络异常，指令未下发"
+                continue
+            }
+            let rc = (root["code"] as? NSNumber)?.intValue ?? -1
+            if rc != 0 {
+                lastMsg = (rc == 3 || rc == 21) ? "控车码错误，请重新填写" : (root["msg"] as? String ?? "指令下发失败(\(rc))")
+                continue
+            }
+            var taskId = ""
+            var requestId = ""
+            if let d = root["data"] as? [String: Any] {
+                taskId = d["taskId"] as? String ?? d["id"] as? String ?? ""
+                requestId = d["requestId"] as? String ?? ""
+            } else if let s = root["data"] as? String { taskId = s }
+            if let fixed = successMessage {
+                return ControlOutcome(ok: true, message: fixed, taskId: taskId)
+            }
+            if !taskId.isEmpty {
+                for _ in 0..<12 {
+                    var q2 = await readParams()
+                    q2.append(("carId", carId))
+                    q2.append(("taskId", taskId))
+                    if !requestId.isEmpty { q2.append(("requestId", requestId)) }
+                    let info = await xiaoanPost("/app2/api/car/getControlInfo", q2)
+                    if let ir = jsonObject(info), (ir["code"] as? NSNumber)?.intValue == 0,
+                       let d = ir["data"] as? [String: Any] {
+                        let st = (d["cmdStatus"] as? String ?? d["status"] as? String ?? "").lowercased()
+                        if st == "completed" || st == "success" {
+                            return ControlOutcome(ok: true, message: "「\(label)」执行成功", taskId: taskId)
+                        }
+                    }
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                }
+            }
+            return ControlOutcome(ok: true, message: "「\(label)」指令已下发", taskId: taskId)
+        }
+        if allowEmptyPin && pin.isEmpty {
+            return ControlOutcome(ok: false, message: "该车未设置控车码，免密拍照通道下发失败：\(lastMsg)", taskId: "")
+        }
+        return ControlOutcome(ok: false, message: lastMsg, taskId: "")
     }
 
     // MARK: - 消息中心

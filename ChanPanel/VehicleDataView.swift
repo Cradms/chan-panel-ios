@@ -87,7 +87,7 @@ struct VehicleDataView: View {
                 Task { await shoot() }
             }
         } message: {
-            Text("远程全景拍照使用 m.iov 控车接口，需要与官方 App 一致的 6 位控车码。")
+            Text("车辆未设置控车码时无需填写，会使用当前登录账号的免密通道；只有服务端返回“控车码错误”时才需要输入官方 App 的 6 位控车码。")
         }
     }
 
@@ -195,20 +195,16 @@ struct VehicleDataView: View {
             .disabled(shooting || waitingUpload)
             .opacity((shooting || waitingUpload) ? 0.7 : 1)
 
-            Text(shooting || waitingUpload ? "拍照指令已发出，约 25 秒后自动刷新照片列表。" : "需要 6 位控车码；相机在车端，指令成功后照片由车机上传。")
+            Text(shooting || waitingUpload ? "拍照指令已发出，约 25 秒后自动刷新照片列表。" : "账号已开通引力域时走免密通道；只有服务端明确要求控车码时才弹输入框。")
                 .font(.system(size: 11)).foregroundColor(Brand.tertiary)
         }
         .card(radius: 14, padding: 12)
     }
 
     private func requestPhotograph() {
-        let pin = SessionStore.controlPin
-        if pin.count == 6 && pin.allSatisfy({ $0.isNumber }) {
-            Task { await shoot() }
-        } else {
-            photoPin = ""
-            showPhotoPin = true
-        }
+        // 不预先拦截：无控车码车辆先走账号免密链路；仅服务端真的拒绝 PIN 时再弹输入框。
+        photoPin = ""
+        Task { await shoot() }
     }
 
     @MainActor
@@ -219,7 +215,13 @@ struct VehicleDataView: View {
         let outcome = await api.sendPhotograph()
         shooting = false
         toast = outcome.message
-        guard outcome.ok else { return }
+        guard outcome.ok else {
+            if outcome.message.contains("控车码错误") || outcome.message.contains("请先填写控车码") {
+                photoPin = ""
+                showPhotoPin = true
+            }
+            return
+        }
         waitingUpload = true
         try? await Task.sleep(nanoseconds: 25_000_000_000)
         await load()
