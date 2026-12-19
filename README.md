@@ -6,7 +6,7 @@
 
 界面按 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的检索结果重构为 **Midnight Cockpit**（夜间驾驶舱 + 精密仪表 + 单一行动红）：深蓝黑 hero、语义状态胶囊、20–28pt 分层卡片、等宽数字、浅/深双主题 token；详细规格见 [`design-system/chan-panel/MASTER.md`](design-system/chan-panel/MASTER.md)。
 
-最新真编译：Codemagic build `6b262df5242514e7efa06fc3`，commit `98788e4080`，Xcode 27.2，编译日志 0 error；`CHAN-Panel-unsigned.ipa` 1,036,275 字节（SHA256 `a4ae4e262981d058cf505953d61bcca1876955e8a7c87b19531a3bf331f8c5bf`）。
+最新真编译：Codemagic build `6b26481ff818d5d153903d7a`，commit `95b462acce39857778b07a073003a1373a9234f1`，全部构建步骤 success；`CHAN-Panel-unsigned.ipa` 982,957 字节（SHA256 `633f4197c6d0c1886453f8de956a42a24b32154baf526ad47979af57d3bb4706`），版本 1.2.0 (184)。
 
 ## 已实现
 
@@ -29,13 +29,13 @@ ChanPanel/
   MineView.swift           我的
   InfoCenterView.swift     消息中心
   VehicleDataView.swift    行程/照片/记录/控车码
-  DigitalKeyView.swift     数字钥匙导入导出与 BLE 探测
+  DigitalKeyView.swift     官方蓝牙解闭锁快捷动作桥接：向导、调用、状态
   ChanAPI.swift            三通道接口 + 签名 + VCS
   UniAuth.swift            引力域加密登录
   Crypto.swift             AES / RSA / SHA / HMAC
   SessionStore.swift       本机会话与布局
   InfoCenter.swift         本机安全消息
-  DigitalKey/              数字钥匙材料、协议帧、BLE、会话
+  DigitalKey/              旧实验协议实现（保留源码，不参与界面调用）
 ```
 
 ## 编译（无 Mac 时走 Codemagic）
