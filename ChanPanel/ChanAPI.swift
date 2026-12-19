@@ -218,6 +218,7 @@ final class ChanAPI {
         return saveOpenToken(resp)
     }
 
+    @MainActor
     func requestQrCode() async -> (String, Data)? {
         let device = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
         let params: [(String, String)] = [

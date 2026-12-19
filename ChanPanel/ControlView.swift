@@ -21,6 +21,7 @@ struct ControlView: View {
                 header
                 heroCard
                 statusRow
+                channelTabs
 
                 if channel == 0 {
                     cloudPane
@@ -230,8 +231,6 @@ struct ControlView: View {
 
     private var cloudPane: some View {
         VStack(spacing: 10) {
-            channelTabs
-
             HStack(spacing: 8) {
                 Text(channel == 0 ? "16 项云端指令" : "近场数字钥匙")
                     .font(.system(size: 12.5, weight: .medium))
