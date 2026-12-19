@@ -105,7 +105,7 @@ struct DashboardView: View {
 
                 HStack(spacing: 6) {
                     Image(systemName: "clock").font(.system(size: 11))
-                    Text(session.status?.terminalTime?.isEmpty == false ? session.status?.terminalTime ?? "" : "车端时间 --")
+                    Text(terminalText)
                         .font(.system(size: 11.5)).lineLimit(1)
                     Spacer()
                     Image(systemName: "location.fill").font(.system(size: 10))
@@ -122,6 +122,11 @@ struct DashboardView: View {
 
     private var rangeLow: Bool { (Double(session.status?.range ?? "") ?? 999) < 50 }
     private var fuelLow: Bool { (Double(session.status?.fuel ?? "") ?? 999) < 8 }
+
+    private var terminalText: String {
+        let t = session.status?.terminalTime ?? ""
+        return t.isEmpty ? "车端时间 --" : t
+    }
 
     private var addressShort: String {
         if let a = session.location?["address"] as? String, !a.isEmpty { return a }
