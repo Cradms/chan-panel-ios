@@ -17,6 +17,7 @@
 - **消息中心**：官方消息（APP-CONTROL / APP-SECURITY，分页、已读）+ 本机安全守护/点熄火记录。
 - **车辆数据**：行车轨迹（7/30/90 天）、全景照片（新增“远程拍照 · 360 全景”按钮：m.iov 通道 `cmd=0 / type=photograph`，无控车码时弹出输入框，成功后约 25 秒自动刷新）、操作记录、控车码管理、油耗记录与云端日趋势。
 - **蓝牙数字钥匙**：独立 `CHANVK1` / JSON / `vkey.*` 导入导出、Keychain 存储、CoreBluetooth 扫描/连接/服务发现/预认证。0082 白盒 KDF 仍待从 Android 厂商库移植，未注入 provider 时握手会明确返回 `cryptoUnavailable`。
+- **桌面小部件**：新增 WidgetKit `ChanPanelWidgetExtension`（`io.github.aw1y2z.changan.widget`，small + medium），提供锁车/解锁/开空调/寻车/后备箱/启动快捷按钮；通过 `chanpanel://control/<rawValue>` 深链进 App 后直接下发，无需 App Group。签名方必须保留并重签 `PlugIns/ChanPanelWidgetExtension.appex` 才会出现在小组件库。
 
 ## 工程结构
 
@@ -56,6 +57,12 @@ xcodegen generate
 xcodebuild -project ChanPanel.xcodeproj -scheme ChanPanel -configuration Release \
   -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
 ```
+
+## 小部件签名说明
+
+- 小部件只做展示和深链，不读取主 App 的 UserDefaults/App Group；因此不依赖付费开发者账号的 App Group 能力。
+- 自签工具必须重签 `Payload/ChanPanel.app/PlugIns/ChanPanelWidgetExtension.appex` 并保留 `NSExtensionPointIdentifier=com.apple.widgetkit-extension`；只重签主 App、丢弃或覆盖 `.appex` 的流程会让小部件注册失败。
+- 深链：`chanpanel://control/lock`、`unlock`、`openAir`、`searchCar`、`openTrunk`、`remoteStart`。App 前台处理 URL 后直接执行并刷新车况。
 
 ## 蓝牙钥匙使用前提
 

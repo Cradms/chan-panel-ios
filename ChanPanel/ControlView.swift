@@ -447,8 +447,13 @@ struct ControlView: View {
         channel = 0
         editing = false
         selectedAction = nil
-        pendingAction = action
         session.pendingWidgetAction = nil
+        if busyAction != nil {
+            pendingAction = action
+            return
+        }
+        // 小组件是一次点击深链：进入 App 后直接下发，不再多弹一次确认框。
+        Task { await run(action) }
     }
 
     private func setWidth(_ action: ControlAction, _ n: Int) {
