@@ -6,7 +6,7 @@
 
 界面按 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的检索结果重构为 **Midnight Cockpit**（夜间驾驶舱 + 精密仪表 + 单一行动红）：深蓝黑 hero、语义状态胶囊、20–28pt 分层卡片、等宽数字、浅/深双主题 token；详细规格见 [`design-system/chan-panel/MASTER.md`](design-system/chan-panel/MASTER.md)。
 
-最新真编译：Codemagic build `6b267f49a1d239e6736da771`，commit `5647ef63ee8d074b3f7c4f07e17471b2bbb6fec1`，全部构建步骤 success；`CHAN-Panel-unsigned.ipa` 1,335,159 字节（SHA256 `bac7c1c8b2226b78dad371525f5eb4309168f5f9681c11d5d577a7016a49e00e`），版本 1.3.0 (185)，内嵌 `ChanPanelWidgetExtension.appex`。
+最新真编译：Codemagic build `6b26828ea64c2036b6ba7d13`，commit `9a57c4b9a99888e3a058fc70a6dc6e84360b8260`，全部构建步骤 success；`CHAN-Panel-unsigned.ipa` 1,340,146 字节（SHA256 `8dabc21f043555914b8f4f2edd4ec543cc3a36e5864df3163275522a1f7476bd`），版本 1.3.0 (185)，内嵌 `ChanPanelWidgetExtension.appex`。
 
 ## 已实现
 
