@@ -234,7 +234,7 @@ struct MineView: View {
                 RowLink(icon: "key.fill", title: "蓝牙数字钥匙", value: DigitalKeyUI.isConfigured ? "已导入" : "未获取")
             }.buttonStyle(.plain)
             Button { showAbout = true } label: {
-                RowLink(icon: "info.circle.fill", title: "关于", value: "v1.5.0 (188)")
+                RowLink(icon: "info.circle.fill", title: "关于", value: "v1.5.1 (189)")
             }.buttonStyle(.plain)
             Button(role: .destructive) { showLogout = true } label: {
                 Text("退出登录").font(.system(size: 14.5, weight: .medium)).foregroundColor(Brand.danger)
@@ -321,7 +321,7 @@ struct MineView: View {
                     Text("声明").font(.system(size: 15, weight: .semibold))
                     Text("与长安汽车官方无关，协议与实现仅供学习研究。所有 token、控车码、车辆别名只保存在本机。")
                         .font(.system(size: 13.5)).foregroundColor(Brand.secondary)
-                    Text("版本 1.5.0 (188) · iOS 16+").font(.system(size: 12)).foregroundColor(Brand.tertiary)
+                    Text("版本 1.5.1 (189) · iOS 16+").font(.system(size: 12)).foregroundColor(Brand.tertiary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)

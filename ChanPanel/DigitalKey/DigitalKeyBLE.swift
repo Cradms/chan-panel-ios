@@ -181,6 +181,7 @@ private struct DKScanContext {
     let token: UUID
     let vin: String?
     let stopOnVINMatch: Bool
+    let duration: TimeInterval
     let completion: (Result<[DigitalKeyDiscoveredDevice], DigitalKeyBLEError>) -> Void
     var candidates: [UUID: DigitalKeyDiscoveredDevice]
 }
@@ -254,6 +255,7 @@ public final class DigitalKeyBLEClient: NSObject, CBCentralManagerDelegate, CBPe
     private var streamDecoder = DigitalKeyFrameStreamDecoder()
 
     private var scanContext: DKScanContext?
+    private var activeScanToken: UUID?
     private var connectContext: DKConnectContext?
     private var setupContext: DKSetupContext?
     private var writeContext: DKWriteContext?
@@ -308,13 +310,29 @@ public final class DigitalKeyBLEClient: NSObject, CBCentralManagerDelegate, CBPe
     private func beginScan(vin: String?, duration: TimeInterval, stopOnVINMatch: Bool,
                            completion: @escaping (Result<[DigitalKeyDiscoveredDevice], DigitalKeyBLEError>) -> Void) {
         if scanContext != nil { completion(.failure(.busy("正在扫描"))); return }
-        guard central.state == .poweredOn else { completion(.failure(stateError())); return }
+        let state = central.state
+        // CBCentralManager 刚创建时是 .unknown，稍后才回调 poweredOn；此时排队等状态回调，不能直接判失败。
+        guard state == .poweredOn || state == .unknown || state == .resetting else {
+            completion(.failure(stateError()))
+            return
+        }
 
         let token = UUID()
         let v = (vin ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         scanContext = DKScanContext(token: token, vin: v, stopOnVINMatch: stopOnVINMatch,
-                                    completion: completion, candidates: [:])
-        logLine("[scan] start duration=\(duration)s vin=\(v.isEmpty ? "-" : v)")
+                                    duration: duration, completion: completion, candidates: [:])
+        if state == .poweredOn {
+            launchScan(token: token, duration: duration, vin: v)
+        } else {
+            logLine("[scan] waiting for bluetooth state (current=\(state.rawValue)) ...")
+        }
+    }
+
+    private func launchScan(token: UUID, duration: TimeInterval, vin: String) {
+        guard let ctx = scanContext, ctx.token == token, activeScanToken != token else { return }
+        guard central.state == .poweredOn else { return }
+        activeScanToken = token
+        logLine("[scan] start duration=\(duration)s vin=\(vin.isEmpty ? "-" : vin)")
         central.scanForPeripherals(withServices: nil,
                                    options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, duration)) { [weak self] in
@@ -333,6 +351,7 @@ public final class DigitalKeyBLEClient: NSObject, CBCentralManagerDelegate, CBPe
     private func finishScan(token: UUID, failure: DigitalKeyBLEError?) {
         guard let ctx = scanContext, ctx.token == token else { return }
         scanContext = nil
+        activeScanToken = nil
         central.stopScan()
         if let failure = failure {
             logLine("[scan] failed: \(failure.localizedDescription)")
@@ -597,6 +616,9 @@ public final class DigitalKeyBLEClient: NSObject, CBCentralManagerDelegate, CBPe
             let err = stateError()
             if let ctx = scanContext { finishScan(token: ctx.token, failure: err) }
             failActiveIO(err)
+        } else if let ctx = scanContext, activeScanToken == nil {
+            // 初始化完成：自动开始此前因 unknown/resetting 排队的扫描。
+            launchScan(token: ctx.token, duration: ctx.duration, vin: ctx.vin ?? "")
         }
     }
 
