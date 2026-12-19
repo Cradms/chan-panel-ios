@@ -162,10 +162,35 @@ enum ControlAction: String, CaseIterable, Identifiable {
         }
     }
 
+    /// 成对动作在主界面合并为一个双态开关，只保留左侧动作作为主键。
+    var togglePrimary: ControlAction {
+        switch self {
+        case .unlock: return .lock
+        case .remoteStop: return .remoteStart
+        case .closeAir: return .openAir
+        case .closeWindows: return .openWindows
+        case .closeSunroof: return .openSunroof
+        case .closeTrunk: return .openTrunk
+        default: return self
+        }
+    }
+
+    /// 当前主键对应的另一侧动作。
+    var togglePartner: ControlAction? {
+        switch self {
+        case .lock: return .unlock
+        case .remoteStart: return .remoteStop
+        case .openAir: return .closeAir
+        case .openWindows: return .closeWindows
+        case .openSunroof: return .closeSunroof
+        case .openTrunk: return .closeTrunk
+        default: return nil
+        }
+    }
+
     static let defaultOrder: [ControlAction] = [
-        .lock, .unlock, .openAir, .closeAir, .remoteStart, .remoteStop,
-        .openWindows, .closeWindows, .windowSlit, .openSunroof, .closeSunroof,
-        .openTrunk, .closeTrunk, .flashLight, .hornWhistle, .searchCar
+        .lock, .openAir, .remoteStart, .openWindows, .windowSlit,
+        .openSunroof, .openTrunk, .flashLight, .hornWhistle, .searchCar
     ]
 }
 
@@ -222,6 +247,23 @@ struct Trip: Identifiable, Equatable {
     var minutes: Double
     var avgSpeed: Double
     var score: Int
+}
+
+struct FuelTrendPoint: Identifiable, Equatable {
+    var id: String { date }
+    var date: String
+    var label: String
+    var value: Double?
+}
+
+struct FuelTrend: Equatable {
+    var points: [FuelTrendPoint] = []
+    var validValues: [Double] { points.compactMap { $0.value } }
+    var average: Double? {
+        let v = validValues
+        return v.isEmpty ? nil : v.reduce(0, +) / Double(v.count)
+    }
+    var latest: Double? { points.compactMap { $0.value }.last }
 }
 
 struct MediaItem: Identifiable, Equatable {
@@ -329,6 +371,19 @@ struct VehicleStatus {
     var fuel: String {
         if let v = d("fuelLeftover", "fuel") { return String(format: "%.0f", v) }
         return "--"
+    }
+
+    /// 优先后端百分比，缺失时按 C281/common 参数 53L 估算。
+    var fuelPercent: Int? {
+        if let v = d("fuelPercent", "fuelPct", "oilPercent", "oilPct") {
+            return max(0, min(100, Int(v.rounded())))
+        }
+        guard let f = d("fuelLeftover", "fuel"), f > 0 else { return nil }
+        return max(0, min(100, Int((f / 53.0 * 100).rounded())))
+    }
+
+    var fuelPercentIsEstimated: Bool {
+        d("fuelPercent", "fuelPct", "oilPercent", "oilPct") == nil
     }
 
     var odometer: String {

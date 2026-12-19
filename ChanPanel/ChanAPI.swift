@@ -595,10 +595,30 @@ final class ChanAPI {
         guard let code = action.xiaoanCode else {
             return ControlOutcome(ok: false, message: "该指令需要引力域通道（扫码或引力域手机号登录）", taskId: "")
         }
+        return await sendXiaoanRaw(code: code, type: "0", label: action.label)
+    }
+
+    /// 远程全景拍照：m.iov 通道，cmd 固定 "0"，type 固定 "photograph"。
+    func sendPhotograph() async -> ControlOutcome {
+        if SessionStore.xiaoanToken.isEmpty && SessionStore.uniToken.isEmpty {
+            return ControlOutcome(ok: false, message: "请先登录引力域或小安账号后远程拍照", taskId: "")
+        }
+        if SessionStore.controlPin.isEmpty {
+            return ControlOutcome(ok: false, message: "请先填写 6 位控车码", taskId: "")
+        }
+        let outcome = await sendXiaoanRaw(code: "0", type: "photograph", label: "拍照", successMessage: "拍照指令已下发，约 30 秒后可刷新查看")
+        return outcome
+    }
+
+    private func sendXiaoanRaw(code: String, type: String, label: String,
+                               successMessage: String? = nil) async -> ControlOutcome {
         let pin = SessionStore.controlPin
         if pin.isEmpty { return ControlOutcome(ok: false, message: "请先填写控车码", taskId: "") }
         var q = await readParams()
         q.append(("carId", carId))
+        guard let token = q.first(where: { $0.0 == "token" })?.1, !token.isEmpty else {
+            return ControlOutcome(ok: false, message: "登录凭证为空，请重新登录", taskId: "")
+        }
         let keyResp = await xiaoanGet("/app2/api/v2/security/key", q)
         guard let pubB64 = jsonObject(keyResp)?["data"] as? String, !pubB64.isEmpty else {
             return ControlOutcome(ok: false, message: "获取加密公钥失败，请重试", taskId: "")
@@ -607,7 +627,7 @@ final class ChanAPI {
         guard let pv = jsonObject(pvResp)?["data"] as? String, !pv.isEmpty else {
             return ControlOutcome(ok: false, message: "获取控车校验码失败，请重试", taskId: "")
         }
-        let plain = "{\"cmd\":\"\(code)\",\"type\":\"0\",\"notifyTuType\":\"0\",\"pin\":\"\(escapeJSON(pin))\",\"pinVerifyCode\":\"\(escapeJSON(pv))\"}"
+        let plain = "{\"cmd\":\"\(escapeJSON(code))\",\"type\":\"\(escapeJSON(type))\",\"notifyTuType\":\"0\",\"pin\":\"\(escapeJSON(pin))\",\"pinVerifyCode\":\"\(escapeJSON(pv))\"}"
         guard let s = RSACrypto.encryptOAEP(plain, publicKeyBase64: pubB64) else {
             return ControlOutcome(ok: false, message: "指令加密失败", taskId: "")
         }
@@ -627,6 +647,9 @@ final class ChanAPI {
             taskId = d["taskId"] as? String ?? d["id"] as? String ?? ""
             requestId = d["requestId"] as? String ?? ""
         } else if let s = root["data"] as? String { taskId = s }
+        if let fixed = successMessage {
+            return ControlOutcome(ok: true, message: fixed, taskId: taskId)
+        }
         if !taskId.isEmpty {
             for _ in 0..<12 {
                 var q2 = await readParams()
@@ -638,13 +661,13 @@ final class ChanAPI {
                    let d = ir["data"] as? [String: Any] {
                     let st = (d["cmdStatus"] as? String ?? d["status"] as? String ?? "").lowercased()
                     if st == "completed" || st == "success" {
-                        return ControlOutcome(ok: true, message: "「\(action.label)」执行成功", taskId: taskId)
+                        return ControlOutcome(ok: true, message: "「\(label)」执行成功", taskId: taskId)
                     }
                 }
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
             }
         }
-        return ControlOutcome(ok: true, message: "「\(action.label)」指令已下发", taskId: taskId)
+        return ControlOutcome(ok: true, message: "「\(label)」指令已下发", taskId: taskId)
     }
 
     // MARK: - 消息中心
@@ -702,6 +725,36 @@ final class ChanAPI {
         return f.string(from: date)
     }
 
+    func fetchFuelTrend() async -> FuelTrend {
+        guard !carId.isEmpty else { return FuelTrend() }
+        let token = await readParams().first(where: { $0.0 == "token" })?.1 ?? ""
+        guard !token.isEmpty else { return FuelTrend() }
+        let now = Date()
+        let dateFmt = DateFormatter(); dateFmt.locale = Locale(identifier: "en_US_POSIX"); dateFmt.dateFormat = "yyyy-MM-dd"
+        let dayFmt = DateFormatter(); dayFmt.locale = Locale(identifier: "en_US_POSIX"); dayFmt.dateFormat = "yyyyMMdd"
+        let query: [(String, String)] = [
+            ("carId", carId), ("queryType", "0"), ("date", dateFmt.string(from: now)),
+            ("queryDay", dayFmt.string(from: now)), ("token", token)
+        ]
+        let resp = await xiaoanGet("/app2/api/car-report/car-energy-trend", query)
+        guard let root = jsonObject(resp), (root["code"] as? NSNumber)?.intValue == 0,
+              let data = root["data"] as? [String: Any] else { return FuelTrend() }
+        let dates = (data["dateList"] as? [Any] ?? []).map { "\($0)" }
+        let raw = data["fuelAvgList"] as? [Any] ?? []
+        var points: [FuelTrendPoint] = []
+        for (i, dt) in dates.enumerated() {
+            var value: Double? = nil
+            if i < raw.count {
+                if let n = raw[i] as? NSNumber { value = n.doubleValue > 0 ? n.doubleValue : nil }
+                else if let s = raw[i] as? String, let d = Double(s), d > 0 { value = d }
+            }
+            let label: String
+            if dt.count >= 8 { label = "\(dt.dropFirst(4).prefix(2))/\(dt.suffix(2))" } else { label = dt }
+            points.append(FuelTrendPoint(date: dt, label: String(label), value: value))
+        }
+        return FuelTrend(points: points)
+    }
+
     func fetchTrips(days: Int) async -> [Trip] {
         guard !carId.isEmpty else { return [] }
         let now = Date()
@@ -735,23 +788,46 @@ final class ChanAPI {
         q.append(("page", "\(page)"))
         q.append(("pageSize", "30"))
         q.append(("fileType", "1"))
-        var resp = await xiaoanGet("/appserver/api/file/getMediaFilesByUserIdAndCarId", q)
-        if jsonObject(resp)?["data"] as? [[String: Any]] == nil {
-            let r = await HTTP.send(url: makeURL(Self.incallHost, "/appserver/api/file/getMediaFilesByUserIdAndCarId", q),
+        let path = "/appserver/api/file/getMediaFilesByUserIdAndCarId"
+        var resp = await xiaoanGet(path, q)
+        var root = jsonObject(resp)
+        if root?["data"] == nil {
+            let r = await HTTP.send(url: makeURL(Self.incallHost, path, q),
                                     method: "GET", headers: xiaoanHeaders())
             resp = r?.text ?? ""
+            root = jsonObject(resp)
         }
-        guard let root = jsonObject(resp), (root["code"] as? NSNumber)?.intValue == 0,
-              let arr = root["data"] as? [[String: Any]] else { return [] }
+        if root?["data"] == nil {
+            // 参考 ca-lite 的兼容路径：POST 空 body + query / m.iov token。
+            let r = await HTTP.send(url: makeURL(Self.miHost, path, q), method: "POST",
+                                    headers: xiaoanHeaders(), body: Data())
+            resp = r?.text ?? ""
+            root = jsonObject(resp)
+        }
+        guard let r = root, (r["code"] as? NSNumber)?.intValue == 0 else { return [] }
+        let data = r["data"]
+        var arr: [[String: Any]] = []
+        if let a = data as? [[String: Any]] { arr = a }
+        else if let d = data as? [String: Any] {
+            arr = (d["list"] as? [[String: Any]]) ?? (d["data"] as? [[String: Any]])
+                ?? (d["rows"] as? [[String: Any]]) ?? (d["records"] as? [[String: Any]]) ?? []
+        }
         return arr.compactMap { o in
-            var raw = o["url"] as? String ?? o["thumbnail"] as? String ?? ""
-            if !raw.hasPrefix("http") { return nil }
-            raw = raw.replacingOccurrences(of: "http://", with: "https://")
-            var thumb = o["thumbnail"] as? String ?? raw
-            if thumb.hasPrefix("http") { thumb = thumb.replacingOccurrences(of: "http://", with: "https://") } else { thumb = raw }
-            return MediaItem(id: o["id"] as? String ?? UUID().uuidString, url: raw, thumb: thumb,
-                             time: o["time"] as? String ?? "", name: o["name"] as? String ?? "",
-                             taskId: o["task_id"] as? String ?? "")
+            func firstString(_ keys: [String]) -> String {
+                for k in keys {
+                    if let s = o[k] as? String, !s.isEmpty { return s }
+                    if let n = o[k] as? NSNumber { return n.stringValue }
+                }
+                return ""
+            }
+            let rawFull = firstString(["url", "filePath", "path", "thumbnail", "thumb"])
+            let rawThumb = firstString(["thumb", "thumbnail", "filePath", "path", "url"])
+            guard let full = normalizeResourceURL(rawFull), let thumb = normalizeResourceURL(rawThumb.isEmpty ? rawFull : rawThumb) else { return nil }
+            let id = firstString(["id", "fileId", "task_id", "taskId"])
+            let time = firstString(["time", "createTime", "uploadTime"]).replacingOccurrences(of: ".0", with: "")
+            return MediaItem(id: id.isEmpty ? UUID().uuidString : id, url: full, thumb: thumb,
+                             time: time, name: firstString(["name", "fileName"]),
+                             taskId: firstString(["task_id", "taskId"]))
         }
     }
 
@@ -810,23 +886,58 @@ final class ChanAPI {
 
     // MARK: - 车图
 
+    /// 车图接口可能使用小安 token 或引力域 CAC token；逐项尝试，避免 mobile 通道 token 切错后只剩占位图。
+    private func carImageTokens() async -> [String] {
+        var values: [String] = []
+        let rp = await readParams()
+        if let t = rp.first(where: { $0.0 == "token" })?.1, !t.isEmpty { values.append(t) }
+        if !SessionStore.xiaoanToken.isEmpty { values.append(SessionStore.xiaoanToken) }
+        if !SessionStore.uniAccess.isEmpty { values.append(SessionStore.uniAccess) }
+        let cac = await freshCacToken()
+        if !cac.isEmpty { values.append(cac) }
+        var seen = Set<String>()
+        return values.filter { seen.insert($0).inserted }
+    }
+
+    private func normalizeResourceURL(_ raw: String) -> String? {
+        var u = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if u.isEmpty { return nil }
+        if u.hasPrefix("//") { u = "https:" + u }
+        if u.hasPrefix("http://") { u = "https://" + String(u.dropFirst(7)) }
+        if u.hasPrefix("/") { u = "https://m.iov.changan.com.cn" + u }
+        guard u.hasPrefix("https://") else { return nil }
+        return u
+    }
+
     func fetchCarImageURL(_ carId: String) async -> String? {
-        var q = await readParams()
-        q.append(("carId", carId))
-        q.append(("pubCode", "CARPNG"))
-        if q.first(where: { $0.0 == "token" })?.1.isEmpty ?? true { return nil }
-        let resp = await xiaoanGet("/app2/api/resource/list", q)
-        guard let root = jsonObject(resp), let list = (root["data"] as? [String: Any])?["list"] as? [[String: Any]] else { return nil }
-        for item in list {
-            if let post = item["post"] as? [String: Any], let files = post["files"] as? [[String: Any]] {
-                for f in files { if let u = f["url"] as? String, u.hasPrefix("http") { return u } }
-            }
-            if let te = item["threadExt"] as? [String: Any], let img = te["imgRes"] as? [String: Any],
-               let files = img["imgResFile"] as? [[String: Any]] {
-                for f in files { if let u = f["url"] as? String, u.hasPrefix("http") { return u } }
-            }
-            if let th = item["thread"] as? [String: Any], let pics = th["pics"] as? [String] {
-                for u in pics where u.hasPrefix("http") { return u }
+        let tokens = await carImageTokens()
+        let variants: [(String, String)] = [("isNev", "0"), ("type", "0"), ("carId", carId), ("pubCode", "CARPNG")]
+        for token in tokens {
+            let query: [(String, String)] = [("token", token)] + variants
+            let resp = await xiaoanGet("/app2/api/resource/list", query)
+            guard let root = jsonObject(resp) else { continue }
+            let dataDict = root["data"] as? [String: Any]
+            let list = (dataDict?["list"] as? [[String: Any]])
+                ?? (root["data"] as? [[String: Any]])
+                ?? (root["list"] as? [[String: Any]]) ?? []
+            for item in list {
+                var candidates: [String] = []
+                if let post = item["post"] as? [String: Any], let files = post["files"] as? [[String: Any]] {
+                    candidates.append(contentsOf: files.compactMap { $0["url"] as? String })
+                }
+                if let files = item["files"] as? [[String: Any]] {
+                    candidates.append(contentsOf: files.compactMap { $0["url"] as? String })
+                }
+                if let te = item["threadExt"] as? [String: Any], let img = te["imgRes"] as? [String: Any],
+                   let files = img["imgResFile"] as? [[String: Any]] {
+                    candidates.append(contentsOf: files.compactMap { $0["url"] as? String })
+                }
+                if let th = item["thread"] as? [String: Any], let pics = th["pics"] as? [String] {
+                    candidates.append(contentsOf: pics)
+                }
+                for raw in candidates {
+                    if let url = normalizeResourceURL(raw) { return url }
+                }
             }
         }
         return nil
@@ -841,9 +952,11 @@ final class ChanAPI {
     func ensureCarImage(carId: String, force: Bool = false) async -> Data? {
         let file = carImageFile(carId)
         if !force, let d = try? Data(contentsOf: file), d.count > 1024 { return d }
-        guard let urlStr = await fetchCarImageURL(carId), let r = await HTTP.send(url: urlStr), r.status == 200 else { return nil }
+        guard let urlStr = await fetchCarImageURL(carId),
+              let r = await HTTP.send(url: urlStr, headers: ["Accept": "image/*", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15"]),
+              r.status == 200 else { return nil }
         let d = r.data
-        if d.count < 1024 { return nil }
+        if d.count < 1024 || UIImage(data: d) == nil { return nil }
         try? d.write(to: file, options: .atomic)
         return d
     }

@@ -27,6 +27,10 @@ struct VehicleDataView: View {
     @State private var message = ""
     @State private var fullItem: MediaItem?
     @State private var toast = ""
+    @State private var shooting = false
+    @State private var waitingUpload = false
+    @State private var showPhotoPin = false
+    @State private var photoPin = ""
 
     private let api = ChanAPI.shared
 
@@ -68,6 +72,23 @@ struct VehicleDataView: View {
         .overlay(alignment: .bottom) {
             if !toast.isEmpty { ToastView(text: toast).padding(.bottom, 20) }
         }
+        .alert("输入控车码", isPresented: $showPhotoPin) {
+            TextField("6 位数字控车码", text: $photoPin)
+                .keyboardType(.numberPad)
+            Button("取消", role: .cancel) {}
+            Button("拍摄") {
+                let value = photoPin.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard value.count == 6, value.allSatisfy({ $0.isNumber }) else {
+                    toast = "控车码应为 6 位数字"
+                    return
+                }
+                SessionStore.controlPin = value
+                pinText = value
+                Task { await shoot() }
+            }
+        } message: {
+            Text("远程全景拍照使用 m.iov 控车接口，需要与官方 App 一致的 6 位控车码。")
+        }
     }
 
     private func load() async {
@@ -79,7 +100,6 @@ struct VehicleDataView: View {
             if trips.isEmpty { message = "没有行程记录" }
         case .media:
             media = await api.fetchMedia()
-            if media.isEmpty { message = "没有全景照片" }
         case .records:
             records = await api.fetchActionRecords()
             if records.isEmpty { message = "最近一年没有远程操作记录。" }
@@ -130,27 +150,81 @@ struct VehicleDataView: View {
     }
 
     private var mediaContent: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-            ForEach(media) { item in
-                Button { fullItem = item } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        AsyncImage(url: URL(string: item.thumb)) { phase in
-                            if let image = phase.image {
-                                image.resizable().scaledToFill()
-                            } else if phase.error != nil {
-                                ZStack { Color.gray.opacity(0.15); Image(systemName: "photo").foregroundColor(Brand.tertiary) }
-                            } else {
-                                ZStack { Color.gray.opacity(0.12); ProgressView() }
+        VStack(alignment: .leading, spacing: 10) {
+            shootBar
+            if media.isEmpty && !loading {
+                EmptyTip(text: "没有全景照片。点“远程拍照”下发 photograph 指令，等待车端上传。", icon: "camera.viewfinder")
+            }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(media) { item in
+                    Button { fullItem = item } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            AsyncImage(url: URL(string: item.thumb)) { phase in
+                                if let image = phase.image {
+                                    image.resizable().scaledToFill()
+                                } else if phase.error != nil {
+                                    ZStack { Color.gray.opacity(0.15); Image(systemName: "photo").foregroundColor(Brand.tertiary) }
+                                } else {
+                                    ZStack { Color.gray.opacity(0.12); ProgressView() }
+                                }
                             }
+                            .frame(height: 110).frame(maxWidth: .infinity).clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            Text(item.time.isEmpty ? item.name : item.time)
+                                .font(.system(size: 10.5)).foregroundColor(Brand.tertiary).lineLimit(1)
                         }
-                        .frame(height: 110).frame(maxWidth: .infinity).clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        Text(item.time).font(.system(size: 10.5)).foregroundColor(Brand.tertiary).lineLimit(1)
                     }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
+    }
+
+    private var shootBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { requestPhotograph() } label: {
+                HStack(spacing: 8) {
+                    if shooting { ProgressView().tint(.white) }
+                    else { Image(systemName: waitingUpload ? "arrow.triangle.2.circlepath.camera" : "camera.fill") }
+                    Text(shooting ? "正在下发拍照指令…" : (waitingUpload ? "等待车端上传照片…" : "远程拍照 · 360 全景"))
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                .frame(maxWidth: .infinity).frame(minHeight: 48)
+            }
+            .buttonStyle(BrandButtonStyle())
+            .disabled(shooting || waitingUpload)
+            .opacity((shooting || waitingUpload) ? 0.7 : 1)
+
+            Text(shooting || waitingUpload ? "拍照指令已发出，约 25 秒后自动刷新照片列表。" : "需要 6 位控车码；相机在车端，指令成功后照片由车机上传。")
+                .font(.system(size: 11)).foregroundColor(Brand.tertiary)
+        }
+        .card(radius: 14, padding: 12)
+    }
+
+    private func requestPhotograph() {
+        let pin = SessionStore.controlPin
+        if pin.count == 6 && pin.allSatisfy({ $0.isNumber }) {
+            Task { await shoot() }
+        } else {
+            photoPin = ""
+            showPhotoPin = true
+        }
+    }
+
+    @MainActor
+    private func shoot() async {
+        guard !shooting && !waitingUpload else { return }
+        shooting = true
+        toast = "正在下发拍照指令…"
+        let outcome = await api.sendPhotograph()
+        shooting = false
+        toast = outcome.message
+        guard outcome.ok else { return }
+        waitingUpload = true
+        try? await Task.sleep(nanoseconds: 25_000_000_000)
+        await load()
+        waitingUpload = false
+        toast = media.isEmpty ? "拍照指令已生效，照片尚未上传，可稍后下拉刷新" : "已刷新，收到 \(media.count) 张全景照片"
     }
 
     private var recordsContent: some View {

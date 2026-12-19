@@ -82,6 +82,9 @@ final class AppSession: ObservableObject {
         if !SessionStore.carId.isEmpty {
             if let data = await api.ensureCarImage(carId: SessionStore.carId), let img = UIImage(data: data) {
                 carImage = img
+            } else if carImage == nil {
+                // 网络车图接口失败/未登录时也展示 C281 官方外观回退图，避免只剩 SF Symbol。
+                carImage = UIImage(named: "CarFallback")
             }
         }
         lastUpdated = Date()

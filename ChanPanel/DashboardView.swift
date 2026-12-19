@@ -26,7 +26,10 @@ struct DashboardView: View {
                     statTile("PM2.5", session.status?.pm25 ?? "--", "aqi.medium", abnormal: false)
                     statTile("车内 / 车外", "\(session.status?.inTemp ?? "--") / \(session.status?.outTemp ?? "--") ℃", "thermometer.medium", abnormal: false)
                     statTile("总里程", (session.status?.odometer ?? "--") + " km", "speedometer", abnormal: false)
-                    statTile("油耗", (session.status?.fuelEco ?? "--") + " L/100km", "fuelpump.fill", abnormal: false)
+                    statTile("油量", fuelSummary, "fuelpump.fill", abnormal: fuelLow)
+                    NavigationLink { FuelView() } label: {
+                        statTile("油耗", (session.status?.fuelEco ?? "--") + " L/100km", "chart.bar.fill", abnormal: false)
+                    }.buttonStyle(.plain)
                     statTile("钥匙", session.status?.keyPower ?? "--", "key.fill", abnormal: session.status?.keyPower == "低")
                     statTile("水温", (session.status?.waterTemp ?? "--") + " ℃", "drop.fill", abnormal: false)
                 }
@@ -140,7 +143,7 @@ struct DashboardView: View {
         HStack(alignment: .firstTextBaseline) {
             Text("车辆状态").font(.system(size: 17, weight: .bold)).foregroundColor(Brand.text)
             Spacer()
-            Text(session.status == nil ? "等待刷新" : "16 项检测")
+            Text(session.status == nil ? "等待刷新" : "17 项检测")
                 .font(.system(size: 11.5, weight: .medium)).foregroundColor(Brand.tertiary)
         }
         .padding(.top, 4)
@@ -171,6 +174,12 @@ struct DashboardView: View {
         .shadow(color: .black.opacity(0.04), radius: 8, y: 4)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label)，\(value)\(abnormal ? "，需注意" : "")")
+    }
+
+    private var fuelSummary: String {
+        let fuel = session.status?.fuel ?? "--"
+        if let p = session.status?.fuelPercent { return "\(fuel) L · \(p)%" }
+        return "\(fuel) L"
     }
 
     private var lockText: String {

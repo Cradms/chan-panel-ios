@@ -40,10 +40,11 @@ struct ControlView: View {
                 didInitChannel = true
                 channel = SessionStore.defaultPage == 2 ? 1 : 0
             }
-            let saved = SessionStore.controlOrder.compactMap { ControlAction(rawValue: $0) }
-            var merged = saved.filter { ControlAction.allCases.contains($0) }
-            for a in ControlAction.defaultOrder where !merged.contains(a) { merged.append(a) }
+            let saved = SessionStore.controlOrder.compactMap { ControlAction(rawValue: $0)?.togglePrimary }
+            var merged: [ControlAction] = []
+            for a in saved + ControlAction.defaultOrder where !merged.contains(a) { merged.append(a) }
             order = merged
+            SessionStore.controlOrder = merged.map { $0.rawValue }
             widths = SessionStore.controlWidths
             if let s = session.status, let t = Double(s.acTemperature), t > 0 { temp = Int(t) }
         }
@@ -232,7 +233,7 @@ struct ControlView: View {
     private var cloudPane: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                Text(channel == 0 ? "16 项云端指令" : "近场数字钥匙")
+                Text(channel == 0 ? "\(order.count) 组双态控车指令" : "近场数字钥匙")
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundColor(Brand.secondary)
                 Spacer()
@@ -320,27 +321,87 @@ struct ControlView: View {
         }
     }
 
+    /// 当前应执行的动作：例如已上锁时按钮显示“解锁”，成功解锁后滑回“锁车”。
+    private func targetAction(for primary: ControlAction) -> ControlAction {
+        switch primary {
+        case .lock:
+            return session.status?.locked == true ? .unlock : .lock
+        case .remoteStart:
+            return session.status?.engineOn == true ? .remoteStop : .remoteStart
+        case .openAir:
+            return session.status?.acOn == true ? .closeAir : .openAir
+        case .openWindows:
+            return session.status?.windowsClosed == false ? .closeWindows : .openWindows
+        case .openSunroof:
+            return session.status?.sunroofOpen == true ? .closeSunroof : .openSunroof
+        case .openTrunk:
+            return session.status?.trunkOpen == true ? .closeTrunk : .openTrunk
+        default:
+            return primary
+        }
+    }
+
+    private func pairSwitch(primary: ControlAction, target: ControlAction, cols: Int) -> some View {
+        let partner = primary.togglePartner ?? target
+        let color = tint(target)
+        let activeFont: CGFloat = cols == 4 ? 8.5 : 10.5
+        return GeometryReader { geo in
+            ZStack {
+                Capsule().fill(Brand.bg)
+                HStack(spacing: 0) {
+                    Text(primary.label)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                    Text(partner.label)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
+                .font(.system(size: cols == 4 ? 8 : 10, weight: .medium))
+                .foregroundColor(Brand.tertiary.opacity(0.62))
+
+                HStack(spacing: 3) {
+                    Image(systemName: target.icon).font(.system(size: activeFont, weight: .semibold))
+                    Text(target.label).font(.system(size: activeFont, weight: .semibold))
+                        .lineLimit(1).minimumScaleFactor(0.58)
+                }
+                .foregroundColor(color)
+                .frame(width: max(28, geo.size.width / 2 - 4), height: 24)
+                .background(color.opacity(0.16))
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(color.opacity(0.38), lineWidth: 1))
+                .offset(x: target == primary ? -(geo.size.width / 4) : (geo.size.width / 4))
+                .animation(.spring(response: 0.38, dampingFraction: 0.80), value: target)
+            }
+        }
+        .frame(height: 26)
+    }
+
     private func tile(_ action: ControlAction) -> some View {
         let cols = columns(action)
         let total = UIScreen.main.bounds.width - 32
         let width = (total - CGFloat(cols - 1) * 10) / CGFloat(cols)
-        let busy = busyAction == action
+        let target = targetAction(for: action)
+        let busy = busyAction == target
         let selected = editing && selectedAction == action
+        let isPair = action.togglePartner != nil
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
-                IconBadge(icon: action.icon, tint: tint(action), size: cols == 4 ? 34 : 42)
+                IconBadge(icon: target.icon, tint: tint(target), size: cols == 4 ? 34 : 42)
+                    .animation(.spring(response: 0.34, dampingFraction: 0.82), value: target)
                 Spacer(minLength: 4)
                 if busy { ProgressView().tint(Brand.accent) }
                 else if selected {
                     Image(systemName: "checkmark.circle.fill").foregroundColor(Brand.accent)
                 }
             }
-            Spacer(minLength: 6)
-            Text(action.label)
-                .font(.system(size: cols == 4 ? 12.5 : 15, weight: .semibold))
-                .foregroundColor(Brand.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.68)
+            Spacer(minLength: 5)
+            if isPair {
+                pairSwitch(primary: action, target: target, cols: cols)
+            } else {
+                Text(target.label)
+                    .font(.system(size: cols == 4 ? 12.5 : 15, weight: .semibold))
+                    .foregroundColor(Brand.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.68)
+            }
             if action == .openAir && cols == 2 {
                 HStack(spacing: 6) {
                     Button { temp = max(16, temp - 1) } label: {
@@ -353,14 +414,14 @@ struct ControlView: View {
                             .frame(width: 32, height: 32)
                     }.buttonStyle(.plain)
                 }
-                .padding(.top, 3)
+                .padding(.top, 2)
             } else if action == .openAir {
-                Text("\(temp)℃").font(.system(size: 11.5, weight: .medium)).monospacedDigit().foregroundColor(Brand.secondary)
-                    .padding(.top, 3)
+                Text("\(temp)℃").font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundColor(Brand.secondary)
+                    .padding(.top, 2)
             }
         }
         .padding(13)
-        .frame(width: width, height: cols == 4 ? 104 : 114, alignment: .leading)
+        .frame(width: width, height: cols == 4 ? 104 : 116, alignment: .leading)
         .background(Brand.surface)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -371,10 +432,10 @@ struct ControlView: View {
         .onTapGesture {
             if busyAction != nil { return }
             if editing { selectedAction = action }
-            else { pendingAction = action }
+            else { pendingAction = target }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(action.label)，\(action == .openAir ? "设定 \(temp) 摄氏度" : "")")
+        .accessibilityLabel("\(target.label)，\(action == .openAir ? "设定 \(temp) 摄氏度" : "")")
     }
 
     private func setWidth(_ action: ControlAction, _ n: Int) {

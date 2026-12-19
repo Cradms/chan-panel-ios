@@ -211,6 +211,9 @@ struct MineView: View {
             NavigationLink { VehicleDataView(mode: .pin) } label: {
                 RowLink(icon: "lock.shield.fill", title: "控车码管理")
             }.buttonStyle(.plain)
+            NavigationLink { FuelView() } label: {
+                RowLink(icon: "fuelpump.fill", title: "油耗记录", value: FuelStore.latestPer100.map { String(format: "%.1f L/100km", $0) } ?? "趋势")
+            }.buttonStyle(.plain)
         }
         .card(radius: 20, padding: 14)
     }
@@ -228,10 +231,10 @@ struct MineView: View {
                 RowLink(icon: "arrow.triangle.branch", title: "控车协议", value: protocolLabel)
             }.buttonStyle(.plain)
             Button { showDigitalKey = true } label: {
-                RowLink(icon: "key.fill", title: "蓝牙数字钥匙", value: OfficialBlueLock.launchCount > 0 ? "已调用" : "官方动作")
+                RowLink(icon: "key.fill", title: "蓝牙数字钥匙", value: DigitalKeyUI.isConfigured ? "已导入" : "未获取")
             }.buttonStyle(.plain)
             Button { showAbout = true } label: {
-                RowLink(icon: "info.circle.fill", title: "关于", value: "v1.2.0 (184)")
+                RowLink(icon: "info.circle.fill", title: "关于", value: "v1.3.0 (185)")
             }.buttonStyle(.plain)
             Button(role: .destructive) { showLogout = true } label: {
                 Text("退出登录").font(.system(size: 14.5, weight: .medium)).foregroundColor(Brand.danger)
@@ -313,12 +316,12 @@ struct MineView: View {
                     Text("为长安汽车（引力域 / 小安控车）开发的第三方控车客户端 iOS 复刻版。")
                         .font(.system(size: 14)).foregroundColor(Brand.secondary)
                     Text("功能").font(.system(size: 15, weight: .semibold))
-                    Text("仪表盘车况、云端控车 16 条指令、多车切换、官方消息中心、行车轨迹、全景照片、操作记录、控车码管理、深色模式，以及调用官方引力域蓝牙解闭锁动作。")
+                    Text("仪表盘车况、云端控车成对双态开关、多车切换、官方消息中心、行车轨迹、远程全景拍照、油耗记录与趋势、操作记录、控车码管理和独立 CHANVK1 蓝牙钥匙入口。")
                         .font(.system(size: 13.5)).foregroundColor(Brand.secondary)
                     Text("声明").font(.system(size: 15, weight: .semibold))
                     Text("与长安汽车官方无关，协议与实现仅供学习研究。所有 token、控车码、车辆别名只保存在本机。")
                         .font(.system(size: 13.5)).foregroundColor(Brand.secondary)
-                    Text("版本 1.2.0 (184) · iOS 16+").font(.system(size: 12)).foregroundColor(Brand.tertiary)
+                    Text("版本 1.3.0 (185) · iOS 16+").font(.system(size: 12)).foregroundColor(Brand.tertiary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
