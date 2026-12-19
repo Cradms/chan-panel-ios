@@ -15,9 +15,10 @@
 - **仪表盘**：17 项检测；新增油量百分比（后端字段缺失时按 53L 估算）和可点击的油耗入口；车辆外观图优先从 `/app2/api/resource/list?pubCode=CARPNG` 拉取并缓存，失败时显示打包的 C281 官方外观回退图。
 - **我的**：头像（相册/默认）、账号、多车切换、车辆改名（仅本机）、深色模式、控车协议、关于、退出登录。
 - **消息中心**：官方消息（APP-CONTROL / APP-SECURITY，分页、已读）+ 本机安全守护/点熄火记录。
-- **车辆数据**：行车轨迹（7/30/90 天）、全景照片（新增“远程拍照 · 360 全景”按钮：m.iov 通道 `cmd=0 / type=photograph`，无控车码时弹出输入框，成功后约 25 秒自动刷新）、操作记录、控车码管理、油耗记录与云端日趋势。
-- **蓝牙数字钥匙**：独立 `CHANVK1` / JSON / `vkey.*` 导入导出、Keychain 存储、CoreBluetooth 扫描/连接/服务发现/预认证。0082 白盒 KDF 仍待从 Android 厂商库移植，未注入 provider 时握手会明确返回 `cryptoUnavailable`。
-- **桌面小部件**：新增 WidgetKit `ChanPanelWidgetExtension`（`io.github.aw1y2z.changan.widget`，small + medium），小/中尺寸提供锁车、解锁、开空调、寻车四个快捷按钮；通过 `chanpanel://control/<rawValue>` 深链进 App 后直接下发，无需 App Group。扩展数据还包含后备箱、启动动作，后续可扩充布局。签名方必须保留并重签 `PlugIns/ChanPanelWidgetExtension.appex` 才会出现在小组件库。
+- **车辆数据**：行车轨迹（7/30/90 天）、全景照片（“远程拍照 · 360 全景”：优先开放平台免 PIN 的 VCS 拍照路径，无控车码不预弹输入框；仅服务端明确返回“控车码错误”才提示输入，成功后约 25 秒自动刷新）、操作记录、控车码管理、油耗记录与云端日趋势。
+- **蓝牙数字钥匙**：独立 `CHANVK1` / JSON / `vkey.*` 导入导出、Keychain 存储、CoreBluetooth 扫描/连接/服务发现/预认证。BLE GATT 同时兼容引力域 `160edd70…` 与长安车控 4.7.3 的 `FFF0/FFF1/FFF2` 服务。0082 白盒 KDF 仍待从 Android 厂商库移植，未注入 provider 时握手会明确返回 `cryptoUnavailable`。
+- **桌面小部件**：WidgetKit `ChanPanelWidgetExtension`（`io.github.aw1y2z.changan.widget`，small + medium）展示车辆名、续航、油量/百分比、车锁、发动机、里程、位置/坐标和更新时间，并提供锁车/解锁、空调、后备箱、寻车快捷按钮。主 App 将 `WidgetSnapshot` 写入 App Group `group.io.github.aw1y2z.changan` 并 `reloadAllTimelines`；点击按钮通过 `chanpanel://control/<rawValue>` 打开 App 后直接下发。
+- 小部件数据依赖两个 target 的签名 Profile 都开通同一 App Group（需要有效开发者账号/描述文件）；共享容器不可用时小部件显示 `-- / 打开 App 同步` 占位。签名方还必须保留并重签 `PlugIns/ChanPanelWidgetExtension.appex`。
 
 ## 工程结构
 

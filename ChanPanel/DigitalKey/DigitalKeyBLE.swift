@@ -221,6 +221,14 @@ public final class DigitalKeyBLEClient: NSObject, CBCentralManagerDelegate, CBPe
     public static let indicateCharacteristicUUIDString = "5701cebb-6dac-44e5-80a3-42ca901c06ad"
     public static let deviceName = "CHANGAN"
 
+    // 长安车控 4.7.3（BleKeyClient$Config）使用的 16-bit 服务/特征：FFF0 / FFF1 / FFF2。
+    public static let caServiceUUID = CBUUID(string: "FFF0")
+    public static let caWriteCharacteristicUUID = CBUUID(string: "FFF1")
+    public static let caIndicateCharacteristicUUID = CBUUID(string: "FFF2")
+    public static let caServiceUUIDString = "FFF00000-0000-1000-8000-00805F9B34FB"
+    public static let caWriteCharacteristicUUIDString = "FFF10000-0000-1000-8000-00805F9B34FB"
+    public static let caIndicateCharacteristicUUIDString = "FFF20000-0000-1000-8000-00805F9B34FB"
+
     // MARK: Observable state (main queue)
 
     public private(set) var bleState: DigitalKeyBLEState = .unknown
@@ -444,7 +452,7 @@ public final class DigitalKeyBLEClient: NSObject, CBCentralManagerDelegate, CBPe
         guard isConnected, let p = peripheral else { completion(.failure(.notConnected)); return }
 
         if isPrepared, let w = writeCharacteristic, let i = indicateCharacteristic {
-            let profile = DigitalKeyGATTProfile(serviceUUID: DigitalKeyBLEClient.serviceUUIDString,
+            let profile = DigitalKeyGATTProfile(serviceUUID: w.service?.uuid.uuidString ?? DigitalKeyBLEClient.serviceUUIDString,
                                                 writeCharacteristicUUID: w.uuid.uuidString,
                                                 indicateCharacteristicUUID: i.uuid.uuidString,
                                                 maximumWriteLength: maximumWriteLength)
@@ -685,7 +693,9 @@ public final class DigitalKeyBLEClient: NSObject, CBCentralManagerDelegate, CBPe
         }
         let services = peripheral.services ?? []
         logLine("[ble] services: \(services.map { $0.uuid.uuidString }.joined(separator: ", "))")
-        guard let service = services.first(where: { $0.uuid == DigitalKeyBLEClient.serviceUUID }) else {
+        // 优先引力域官方 GATT；也兼容长安车控 4.7.3 的 FFF0/FFF1/FFF2 数字钥匙服务。
+        guard let service = services.first(where: { $0.uuid == DigitalKeyBLEClient.serviceUUID })
+                ?? services.first(where: { $0.uuid == DigitalKeyBLEClient.caServiceUUID }) else {
             failSetup(token: ctx.token, error: .serviceNotFound)
             return
         }
@@ -698,7 +708,7 @@ public final class DigitalKeyBLEClient: NSObject, CBCentralManagerDelegate, CBPe
                            didDiscoverCharacteristicsFor service: CBService,
                            error: Error?) {
         guard let ctx = setupContext, peripheral === self.peripheral,
-              service.uuid == DigitalKeyBLEClient.serviceUUID else { return }
+              let selected = ctx.service, service === selected else { return }
         if let error = error {
             failSetup(token: ctx.token, error: .connectFailed(error.localizedDescription))
             return
@@ -708,9 +718,12 @@ public final class DigitalKeyBLEClient: NSObject, CBCentralManagerDelegate, CBPe
             .joined(separator: ", ")
         logLine("[ble] characteristics: \(summary)")
 
-        let write = chars.first(where: { $0.uuid == DigitalKeyBLEClient.writeCharacteristicUUID })
+        let isCAProfile = service.uuid == DigitalKeyBLEClient.caServiceUUID
+        let expectedWrite = isCAProfile ? DigitalKeyBLEClient.caWriteCharacteristicUUID : DigitalKeyBLEClient.writeCharacteristicUUID
+        let expectedIndicate = isCAProfile ? DigitalKeyBLEClient.caIndicateCharacteristicUUID : DigitalKeyBLEClient.indicateCharacteristicUUID
+        let write = chars.first(where: { $0.uuid == expectedWrite })
             ?? chars.first(where: { $0.properties.contains(.write) || $0.properties.contains(.writeWithoutResponse) })
-        let indicate = chars.first(where: { $0.uuid == DigitalKeyBLEClient.indicateCharacteristicUUID })
+        let indicate = chars.first(where: { $0.uuid == expectedIndicate })
             ?? chars.first(where: { $0.properties.contains(.indicate) || $0.properties.contains(.notify) })
 
         guard let writeChar = write else {
@@ -745,7 +758,7 @@ public final class DigitalKeyBLEClient: NSObject, CBCentralManagerDelegate, CBPe
         maximumWriteLength = peripheral.maximumWriteValueLength(for: .withResponse)
         isPrepared = true
         setupContext = nil
-        let profile = DigitalKeyGATTProfile(serviceUUID: DigitalKeyBLEClient.serviceUUIDString,
+        let profile = DigitalKeyGATTProfile(serviceUUID: characteristic.service?.uuid.uuidString ?? DigitalKeyBLEClient.serviceUUIDString,
                                             writeCharacteristicUUID: writeCharacteristic?.uuid.uuidString
                                                 ?? DigitalKeyBLEClient.writeCharacteristicUUIDString,
                                             indicateCharacteristicUUID: characteristic.uuid.uuidString,
