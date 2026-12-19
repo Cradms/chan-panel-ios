@@ -6,7 +6,7 @@
 
 界面按 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的检索结果重构为 **Midnight Cockpit**：深色模式午夜蓝黑 hero，浅色模式冰蓝玻璃 hero（深色不再硬套到浅色主题）、语义状态胶囊、20–28pt 分层卡片、等宽数字；详细规格见 [`design-system/chan-panel/MASTER.md`](design-system/chan-panel/MASTER.md)。
 
-最新真编译：Codemagic build `6b269b8ba9656382da3c30ce`，commit `70fe5b56f4b8db6bf41e30d7928c58f35918eeba`，全部构建步骤 success；`CHAN-Panel-unsigned.ipa` 1,336,328 字节（SHA256 `644762f93a8c17642526448926885529a808ca00039598443d7a864bd8136683`），版本 1.5.0 (188)，单 target、无 `.appex`、无 App Group。
+最新真编译：Codemagic build `6b26a1481ced5408adb67e38`，commit `7c97b2fe3fac4ee049e26657aad6612df7f4bdc9`，全部构建步骤 success；`CHAN-Panel-unsigned.ipa` 1,384,254 字节（SHA256 `b8144db4ddf9696a3117dcae97612174594864168483b35d641c6eb701b5a9f8`），版本 1.5.1 (189)，单 target、无 `.appex`、无 App Group。
 
 ## 已实现
 
