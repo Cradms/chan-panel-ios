@@ -4,6 +4,10 @@
 
 对应 Android APK：`io.github.aw1y2z.changan`，25,220,430 字节，SHA256 `79C718E4241703E64083E91434F139730CAA6C5B42FF72DB6F13B6B463F21A2C`。
 
+界面按 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的检索结果重构为 **Midnight Cockpit**（夜间驾驶舱 + 精密仪表 + 单一行动红）：深蓝黑 hero、语义状态胶囊、20–28pt 分层卡片、等宽数字、浅/深双主题 token；详细规格见 [`design-system/chan-panel/MASTER.md`](design-system/chan-panel/MASTER.md)。
+
+最新真编译：Codemagic build `6b262df5242514e7efa06fc3`，commit `98788e4080`，Xcode 27.2，编译日志 0 error；`CHAN-Panel-unsigned.ipa` 1,036,275 字节（SHA256 `a4ae4e262981d058cf505953d61bcca1876955e8a7c87b19531a3bf331f8c5bf`）。
+
 ## 已实现
 
 - **登录**：引力域手机号 + 图形验证码 + 短信；小安手机号 + 短信；引力域 App 扫码授权。手机号登录后自动换 VCS 全功能通道。
