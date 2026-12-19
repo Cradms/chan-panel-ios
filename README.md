@@ -1,0 +1,59 @@
+# CHAN-Panel iOS
+
+长安汽车第三方控车客户端 **CHAN-Panel 1.1.5 (183)** 的 iOS 原生复刻（SwiftUI，iOS 16+，无第三方依赖）。
+
+对应 Android APK：`io.github.aw1y2z.changan`，25,220,430 字节，SHA256 `79C718E4241703E64083E91434F139730CAA6C5B42FF72DB6F13B6B463F21A2C`。
+
+## 已实现
+
+- **登录**：引力域手机号 + 图形验证码 + 短信；小安手机号 + 短信；引力域 App 扫码授权。手机号登录后自动换 VCS 全功能通道。
+- **控车**：16 条 VRTM 指令（锁车/解锁/远程启动/熄火/车窗开/关/微开/天窗开/关/鸣笛/闪灯/寻车/空调开/关/后备箱开/关），空调温度可调；支持 2/3/4 列宽度与顺序保存、确认弹窗、结果轮询。
+- **仪表盘**：续航、油量、车锁/车门/车窗/天窗/后备箱/引擎盖/空调/电瓶/四轮胎压/PM2.5/车内外温度/总里程/油耗/钥匙/水温；车辆位置与地图跳转；下拉刷新。
+- **我的**：头像（相册/默认）、账号、多车切换、车辆改名（仅本机）、深色模式、控车协议、关于、退出登录。
+- **消息中心**：官方消息（APP-CONTROL / APP-SECURITY，分页、已读）+ 本机安全守护/点熄火记录。
+- **车辆数据**：行车轨迹（7/30/90 天）、全景照片、操作记录、控车码管理。
+- **蓝牙数字钥匙**：CHANVK1 / JSON / vkey.* 导入导出、Keychain 存储、CoreBluetooth 扫描/连接/服务发现/订阅、SELECT AID、STORE DATA 预认证。0082 握手与 8070 控车帧依赖官方 Android ARM64 白盒库的 KDF，本工程保留接口与明确降级，不包含该闭源库。
+
+## 工程结构
+
+```
+ChanPanel/
+  ChanPanelApp.swift       入口 + 三 Tab
+  LoginView.swift          手机号/扫码登录
+  ControlView.swift        控车页（云端/蓝牙）
+  DashboardView.swift      仪表盘
+  MineView.swift           我的
+  InfoCenterView.swift     消息中心
+  VehicleDataView.swift    行程/照片/记录/控车码
+  DigitalKeyView.swift     数字钥匙导入导出与 BLE 探测
+  ChanAPI.swift            三通道接口 + 签名 + VCS
+  UniAuth.swift            引力域加密登录
+  Crypto.swift             AES / RSA / SHA / HMAC
+  SessionStore.swift       本机会话与布局
+  InfoCenter.swift         本机安全消息
+  DigitalKey/              数字钥匙材料、协议帧、BLE、会话
+```
+
+## 编译（无 Mac 时走 Codemagic）
+
+仓库含 `codemagic.yaml`，工作流 `chan-panel-unsigned` 会：
+
+1. `brew install xcodegen`
+2. `xcodegen generate`
+3. `xcodebuild`（`CODE_SIGNING_ALLOWED=NO`）真编译
+4. 打包 `CHAN-Panel-unsigned.ipa`
+
+本地 macOS 编译：
+
+```bash
+brew install xcodegen
+xcodegen generate
+xcodebuild -project ChanPanel.xcodeproj -scheme ChanPanel -configuration Release \
+  -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+```
+
+## 已知边界
+
+- 未签名 IPA，用 AltStore / Sideloadly / 爱思助手自签安装。
+- 蓝牙数字钥匙的完整 0082 握手与 8070 控车帧需要官方 `libcywall_wrapper.so` 内的白盒 KDF；iOS 端未包含该 Android 二进制。导入/导出、BLE 扫描连接、服务发现、SELECT AID、STORE DATA 预认证已实现。
+- 第三方开源客户端，与长安汽车官方无关。所有 token、控车码、车辆别名、钥匙材料只保存在本机。

@@ -1,0 +1,28 @@
+name: ChanPanel
+options:
+  bundleIdPrefix: io.github.aw1y2z
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+targets:
+  ChanPanel:
+    type: application
+    platform: iOS
+    sources:
+      - path: ChanPanel
+    settings:
+      base:
+        INFOPLIST_FILE: ChanPanel/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.aw1y2z.changan
+        PRODUCT_NAME: ChanPanel
+        MARKETING_VERSION: "1.1.5"
+        CURRENT_PROJECT_VERSION: "183"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_BITCODE: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        GENERATE_INFOPLIST_FILE: "NO"
