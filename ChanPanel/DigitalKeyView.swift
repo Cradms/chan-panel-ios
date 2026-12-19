@@ -257,6 +257,8 @@ struct DigitalKeyPanel: View {
     @State private var discovered: [DigitalKeyDiscoveredDevice] = []
     @State private var scanning = false
     @State private var scannedOnce = false
+    @State private var connectingID: UUID?
+    @State private var connectedID: UUID?
 
     private let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
@@ -384,32 +386,48 @@ struct DigitalKeyPanel: View {
             } else if !discovered.isEmpty {
                 VStack(spacing: 6) {
                     ForEach(discovered, id: \.identifier) { d in
-                        HStack(spacing: 8) {
-                            Image(systemName: d.hasVIN ? "car.side.fill" : "wave.3.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(d.hasVIN ? Brand.green : Brand.secondary)
-                                .frame(width: 24, height: 24)
-                                .background((d.hasVIN ? Brand.green : Brand.secondary).opacity(0.10))
-                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(d.name.isEmpty ? "未命名蓝牙设备" : d.name)
-                                    .font(.system(size: 12, weight: .semibold)).foregroundColor(Brand.text).lineLimit(1)
-                                Text("\(d.identifier.uuidString.prefix(8))… \(d.isConnectable ? "可连接" : "不可连接")")
-                                    .font(.system(size: 10, design: .monospaced)).foregroundColor(Brand.tertiary)
+                        Button {
+                            connectDiscovered(d)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: d.hasVIN ? "car.side.fill" : "wave.3.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(d.hasVIN ? Brand.green : Brand.secondary)
+                                    .frame(width: 24, height: 24)
+                                    .background((d.hasVIN ? Brand.green : Brand.secondary).opacity(0.10))
+                                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(d.name.isEmpty ? "未命名蓝牙设备" : d.name)
+                                        .font(.system(size: 12, weight: .semibold)).foregroundColor(Brand.text).lineLimit(1)
+                                    Text("\(d.identifier.uuidString.prefix(8))… \(d.isConnectable ? "可连接" : "不可连接")")
+                                        .font(.system(size: 10, design: .monospaced)).foregroundColor(Brand.tertiary)
+                                }
+                                Spacer(minLength: 4)
+                                if d.hasVIN {
+                                    Text("VIN 命中").font(.system(size: 9.5, weight: .bold)).foregroundColor(Brand.green)
+                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                        .background(Brand.green.opacity(0.12)).clipShape(Capsule())
+                                }
+                                Text("\(d.rssi) dBm").font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                    .foregroundColor(Brand.secondary)
+                                if connectingID == d.identifier {
+                                    ProgressView().scaleEffect(0.7)
+                                } else if connectedID == d.identifier {
+                                    Image(systemName: "checkmark.circle.fill").foregroundColor(Brand.green).font(.system(size: 13))
+                                } else {
+                                    Image(systemName: "chevron.right").foregroundColor(Brand.tertiary).font(.system(size: 10, weight: .semibold))
+                                }
                             }
-                            Spacer(minLength: 4)
-                            if d.hasVIN {
-                                Text("VIN 命中").font(.system(size: 9.5, weight: .bold)).foregroundColor(Brand.green)
-                                    .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(Brand.green.opacity(0.12)).clipShape(Capsule())
-                            }
-                            Text("\(d.rssi) dBm").font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                                .foregroundColor(Brand.secondary)
+                            .padding(.horizontal, 8).padding(.vertical, 6)
+                            .background(connectedID == d.identifier ? Brand.green.opacity(0.10) : Brand.bg)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
-                        .padding(.horizontal, 8).padding(.vertical, 6)
-                        .background(Brand.bg)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .buttonStyle(.plain)
+                        .disabled(connectingID != nil || !d.isConnectable || !scanStatus.isEmpty && scanStatus.hasPrefix("正在连接"))
                     }
+                    Text("点设备 → 连接 → 发现 GATT 服务。找到 FFF0/引力域服务只证明通道可用；完整车控仍需导入钥匙材料与 0082 密码实现。")
+                        .font(.system(size: 10.5)).foregroundColor(Brand.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else if scannedOnce {
                 Text("未发现 BLE 广播。确认蓝牙与定位权限已开启，靠近车端后再扫描。")
@@ -427,11 +445,44 @@ struct DigitalKeyPanel: View {
 
     @State private var scanStatus = ""
 
+    /// 扫描结果点按后真实连接并发现服务：FFF0/FFF1/FFF2 或引力域 160edd70… 会显示在 scanStatus。
+    private func connectDiscovered(_ d: DigitalKeyDiscoveredDevice) {
+        guard let client = bleClient, connectingID == nil, d.isConnectable else { return }
+        connectingID = d.identifier
+        connectedID = nil
+        scanStatus = "正在连接 \(d.name.isEmpty ? "未命名设备" : d.name)…"
+        client.connect(identifier: d.identifier, timeout: 12) { result in
+            DispatchQueue.main.async {
+                switch result {
+                case .failure(let error):
+                    connectingID = nil
+                    scanStatus = "连接失败：\(error.localizedDescription)"
+                case .success:
+                    scanStatus = "已连接，正在发现 GATT 服务…"
+                    client.prepareDigitalKeyService(timeout: 12) { gatt in
+                        DispatchQueue.main.async {
+                            connectingID = nil
+                            switch gatt {
+                            case .success(let profile):
+                                connectedID = d.identifier
+                                scanStatus = "GATT 就绪：服务 \(profile.serviceUUID.prefix(8))… · 写 \(profile.writeCharacteristicUUID.prefix(8))… · 通知 \(profile.indicateCharacteristicUUID.prefix(8))… · 单次写 \(profile.maximumWriteLength)B"
+                            case .failure(let error):
+                                scanStatus = "已连接，但 GATT 发现失败：\(error.localizedDescription)"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func runBleScan() {
         guard !scanning else { return }
         scanning = true
         scannedOnce = false
         discovered = []
+        connectingID = nil
+        connectedID = nil
         scanStatus = "准备扫描…"
         let client = DigitalKeyBLEClient()
         bleClient = client

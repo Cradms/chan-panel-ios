@@ -1,6 +1,6 @@
 # CHAN-Panel iOS
 
-长安汽车第三方控车客户端是基于 **CHAN-Panel 1.1.5 (183)** 的 iOS 原生复刻（SwiftUI，iOS 16+，无第三方依赖），当前版本 **1.5.1 (189)**。全部控车卡片改为滑动开关：6 组状态开关绑定实时车况并支持失败回弹，4 个单次动作使用自动回位开关；布局编辑支持拖动排序。浅色模式 hero 为冰蓝玻璃卡。
+长安汽车第三方控车客户端是基于 **CHAN-Panel 1.1.5 (183)** 的 iOS 原生复刻（SwiftUI，iOS 16+，无第三方依赖），当前版本 **1.5.2 (190)**。全部控车卡片使用实时绑定 `Binding` 的滑动开关：6 组状态开关绑定实时车况并支持失败回弹，4 个单次动作使用自动回位开关；布局编辑支持拖动排序；蓝牙扫描后可点设备连接并发现 GATT 服务。浅色模式 hero 为冰蓝玻璃卡。
 
 对应 Android APK：`io.github.aw1y2z.changan`，25,220,430 字节，SHA256 `79C718E4241703E64083E91434F139730CAA6C5B42FF72DB6F13B6B463F21A2C`。
 
@@ -16,7 +16,7 @@
 - **我的**：头像（相册/默认）、账号、多车切换、车辆改名（仅本机）、深色模式、控车协议、关于、退出登录。
 - **消息中心**：官方消息（APP-CONTROL / APP-SECURITY，分页、已读）+ 本机安全守护/点熄火记录。
 - **车辆数据**：行车轨迹（7/30/90 天）、全景照片（“远程拍照 · 360 全景”：优先开放平台免 PIN 的 VCS 拍照路径，无控车码不预弹输入框；仅服务端明确返回“控车码错误”才提示输入，成功后约 25 秒自动刷新）、操作记录、控车码管理、油耗记录与云端日趋势。
-- **蓝牙数字钥匙**：独立 `CHANVK1` / JSON / `vkey.*` 导入导出、Keychain 存储、CoreBluetooth 扫描/连接/服务发现/预认证。蓝牙控车页新增“附近蓝牙扫描”卡片：无需先导入钥匙材料，8 秒低延迟扫描并列出设备名、标识、RSSI、可连接性与本车 VIN 命中标签；扫描请求在 `CBCentralManager` 初始 `unknown` 状态时自动排队，等回调 `poweredOn` 再开始，避免首次点按报 `state=unknown`。BLE GATT 同时兼容引力域 `160edd70…` 与长安车控 4.7.3 的 `FFF0/FFF1/FFF2` 服务。0082 白盒 KDF 仍待从 Android 厂商库移植，未注入 provider 时握手会明确返回 `cryptoUnavailable`。
+- **蓝牙数字钥匙**：独立 `CHANVK1` / JSON / `vkey.*` 导入导出、Keychain 存储、CoreBluetooth 扫描/连接/服务发现/预认证。蓝牙控车页新增“附近蓝牙扫描”卡片：无需先导入钥匙材料，8 秒低延迟扫描并列出设备名、标识、RSSI、可连接性与本车 VIN 命中标签；扫描请求在 `CBCentralManager` 初始 `unknown` 状态时自动排队，等回调 `poweredOn` 再开始，避免首次点按报 `state=unknown`。点扫描结果里的设备会真实发起连接并调用 `prepareDigitalKeyService` 发现 `FFF0/FFF1/FFF2` 或 `160edd70…` 服务，连接/发现的服务 UUID 与单次写上限显示在状态行；仍缺 0082 密码 provider 时不会进入完整控车握手。BLE GATT 同时兼容引力域 `160edd70…` 与长安车控 4.7.3 的 `FFF0/FFF1/FFF2` 服务。0082 白盒 KDF 仍待从 Android 厂商库移植，未注入 provider 时握手会明确返回 `cryptoUnavailable`。
 - **桌面小部件（已撤下）**：1.4.0 试过 WidgetKit 扩展，但免费个人自签的 Profile 不带 App Group，真机只能显示占位数据；即使补齐界面也无法在目标签名条件下交付。1.5.0 已移除 `ChanPanelWidgetExtension`、`WidgetSnapshot` 与 App Group entitlements，恢复单 target，源码留在 `_logs/widget_abandoned` 作记录。
 
 ## 工程结构

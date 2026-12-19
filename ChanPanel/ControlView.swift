@@ -487,7 +487,10 @@ struct ControlView: View {
         }
         return VStack(alignment: .leading, spacing: 0) {
             let binding = Binding<Bool>(
-                get: { displayOn },
+                get: {
+                    // 必须实时读取 @State / 最新车况；捕获 displayOn 常量会让 Toggle 在 setter 后被旧值弹回。
+                    optimisticStates[action.rawValue] ?? (spec.isMomentary ? false : (spec.isOn ?? false))
+                },
                 set: { newValue in
                     if editing { selectedAction = action; return }
                     requestToggle(action, to: newValue)
@@ -498,6 +501,7 @@ struct ControlView: View {
                 HStack(alignment: .center, spacing: 4) {
                     IconBadge(icon: stateIcon, tint: stateColor, size: cols == 4 ? 28 : 32)
                         .animation(.spring(response: 0.30, dampingFraction: 0.82), value: displayOn)
+                        .onLongPressGesture(minimumDuration: 0.45) { handleLongPress(action) }
                     Spacer(minLength: 0)
                     if busy {
                         ProgressView().tint(stateColor).scaleEffect(0.74)
@@ -514,6 +518,7 @@ struct ControlView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.62)
                     .animation(.easeInOut(duration: 0.18), value: stateText)
+                    .onLongPressGesture(minimumDuration: 0.45) { handleLongPress(action) }
                 Spacer(minLength: 3)
                 HStack(spacing: 2) {
                     Text(spec.title)
@@ -536,6 +541,7 @@ struct ControlView: View {
                 HStack(alignment: .center, spacing: 6) {
                     IconBadge(icon: stateIcon, tint: stateColor, size: 34)
                         .animation(.spring(response: 0.30, dampingFraction: 0.82), value: displayOn)
+                        .onLongPressGesture(minimumDuration: 0.45) { handleLongPress(action) }
                     Spacer(minLength: 2)
                     if busy {
                         ProgressView().tint(stateColor).scaleEffect(0.8)
@@ -558,6 +564,8 @@ struct ControlView: View {
                             .minimumScaleFactor(0.70)
                             .animation(.easeInOut(duration: 0.18), value: stateText)
                     }
+                    .contentShape(Rectangle())
+                    .onLongPressGesture(minimumDuration: 0.45) { handleLongPress(action) }
                     Spacer(minLength: 0)
                     Toggle("", isOn: binding)
                         .labelsHidden()
@@ -590,16 +598,22 @@ struct ControlView: View {
         .shadow(color: Color.black.opacity(0.05), radius: 10, y: 5)
         .opacity(busy ? 0.76 : 1)
         .contentShape(Rectangle())
-        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-            guard action == .openAir, !editing, busyAction == nil else { return }
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            showTempSheet = true
-        })
-        .onTapGesture {
-            if editing { selectedAction = action }
+        .overlay {
+            if editing {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { selectedAction = action }
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(spec.title)，\(stateText)\(action == .openAir ? "，设定 \(temp) 摄氏度，长按调温" : "")")
+    }
+
+    /// 只有空调卡片响应长按设温；手势只挂在图标/状态文字上，不触碰原生 Toggle 的点击与拖动。
+    private func handleLongPress(_ action: ControlAction) {
+        guard action == .openAir, !editing, busyAction == nil else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        showTempSheet = true
     }
 
     /// 长按空调卡片设温：已开空调立即下发新温度；关闭时保存为下次开启温度。
