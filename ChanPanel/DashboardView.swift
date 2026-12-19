@@ -87,14 +87,19 @@ struct DashboardView: View {
                     }
                     Spacer()
                     if let img = session.carImage {
-                        Image(uiImage: img).resizable().scaledToFit().frame(width: 132, height: 74)
+                        Image(uiImage: img)
+                            .resizable().scaledToFit().padding(5)
+                            .frame(width: 132, height: 74)
+                            .background(Brand.heroInset)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Brand.heroInsetStroke, lineWidth: 1))
                     } else {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.06))
-                            Image(systemName: "car.side.fill").font(.system(size: 38)).foregroundColor(Color.white.opacity(0.76))
+                            RoundedRectangle(cornerRadius: 16).fill(Brand.heroInset)
+                            Image(systemName: "car.side.fill").font(.system(size: 38)).foregroundColor(Brand.heroText.opacity(0.62))
                         }
                         .frame(width: 128, height: 72)
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.heroStroke, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.heroInsetStroke, lineWidth: 1))
                     }
                 }
 

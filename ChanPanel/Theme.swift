@@ -64,12 +64,14 @@ enum Brand {
     static let idleBg = Color.adaptive(light: 0xEEF2F7, dark: 0x1A1E2F)
     static let avatarBg = Color.adaptive(light: 0xE2E8F0, dark: 0x1E293B)
 
-    // 固定深色驾驶舱 hero，不随主题反转。
-    static let heroTop = Color(hex: 0x16233A)
-    static let heroBottom = Color(hex: 0x050810)
-    static let heroText = Color.white
-    static let heroMuted = Color(hex: 0xA9B8CE)
-    static let heroStroke = Color.white.opacity(0.11)
+    // 驾驶舱 hero：深色保持午夜蓝黑，浅色切为冰蓝玻璃卡，避免白底界面里突兀一大块黑色。
+    static let heroTop = Color.adaptive(light: 0xFFFFFF, dark: 0x16233A)
+    static let heroBottom = Color.adaptive(light: 0xE8F0FB, dark: 0x050810)
+    static let heroText = Color.adaptive(light: 0x0F172A, dark: 0xFFFFFF)
+    static let heroMuted = Color.adaptive(light: 0x5B6B82, dark: 0xA9B8CE)
+    static let heroStroke = Color.adaptive(light: 0xD5DFEC, dark: 0x263247)
+    static let heroInset = Color.adaptive(light: 0xDCE7F4, dark: 0x1B2940)
+    static let heroInsetStroke = Color.adaptive(light: 0xC5D4E5, dark: 0x2E3E58)
 }
 
 // MARK: - Card / surface

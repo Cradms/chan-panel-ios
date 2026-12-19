@@ -1,7 +1,6 @@
 import Foundation
 import UIKit
 import SwiftUI
-import WidgetKit
 
 @MainActor
 final class AppSession: ObservableObject {
@@ -91,40 +90,6 @@ final class AppSession: ObservableObject {
             }
         }
         lastUpdated = Date()
-        syncWidgetSnapshot()
-    }
-
-    /// 把车况、位置写入 App Group，主 App 不负责绘制小组件，只负责刷新快照。
-    func syncWidgetSnapshot() {
-        let s = status
-        let loc = location ?? [:]
-        func number(_ text: String?) -> Double? {
-            guard let t = text else { return nil }
-            let cleaned = t.components(separatedBy: CharacterSet(charactersIn: "0123456789.-").inverted).joined()
-            return Double(cleaned)
-        }
-        func locDouble(_ keys: [String]) -> Double? {
-            for key in keys {
-                if let n = loc[key] as? NSNumber { return n.doubleValue }
-                if let t = loc[key] as? String, let d = Double(t) { return d }
-            }
-            return nil
-        }
-        var snap = WidgetSnapshot()
-        snap.updatedAt = (lastUpdated ?? Date()).timeIntervalSince1970
-        snap.carName = carTitle
-        snap.rangeKm = number(s?.range)
-        snap.fuelLiters = number(s?.fuel)
-        snap.fuelPercent = s?.fuelPercent
-        snap.fuelEco = number(s?.fuelEco)
-        snap.odometerKm = number(s?.odometer)
-        snap.locked = s?.locked
-        snap.engineOn = s?.engineOn
-        snap.address = loc["address"] as? String ?? ""
-        snap.latitude = locDouble(["lat", "latitude"])
-        snap.longitude = locDouble(["lng", "lon", "longitude"])
-        WidgetSnapshot.save(snap)
-        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func selectCar(_ car: CarInfo) async {
@@ -145,8 +110,6 @@ final class AppSession: ObservableObject {
         profile = UserProfile()
         carImage = nil
         infoUnread = 0
-        WidgetSnapshot.clear()
-        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func onLoginSuccess() async {
@@ -183,7 +146,6 @@ final class AppSession: ObservableObject {
                 _ = InfoCenter.observe(s)
                 infoUnread = InfoCenter.unreadCount()
             }
-            syncWidgetSnapshot()
         }
         return outcome
     }

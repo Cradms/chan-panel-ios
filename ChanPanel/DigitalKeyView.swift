@@ -253,6 +253,10 @@ struct DigitalKeyPanel: View {
     @State private var status = ""
     @State private var probe: DigitalKeyProbeResult?
     @State private var showManager = false
+    @State private var bleClient: DigitalKeyBLEClient?
+    @State private var discovered: [DigitalKeyDiscoveredDevice] = []
+    @State private var scanning = false
+    @State private var scannedOnce = false
 
     private let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
@@ -266,6 +270,8 @@ struct DigitalKeyPanel: View {
                 Button("管理钥匙") { showManager = true }
                     .font(.system(size: 12.5, weight: .medium)).foregroundColor(Brand.red)
             }
+
+            scanSection
 
             if material == nil {
                 Text("未配置数字钥匙材料。可从 Android 端导出 CHANVK1 后粘贴导入；钥匙只保存在本机 Keychain。")
@@ -339,6 +345,109 @@ struct DigitalKeyPanel: View {
             dkSession = nil
         }) {
             NavigationView { DigitalKeyView() }
+        }
+    }
+
+    /// 无需导入钥匙材料也能用：8 秒原生 CoreBluetooth 扫描，展示 RSSI / VIN 命中 / 可连接状态。
+    private var scanSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "dot.radiowaves.left.and.right")
+                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Brand.blue)
+                Text("附近蓝牙扫描").font(.system(size: 13.5, weight: .semibold)).foregroundColor(Brand.text)
+                Spacer()
+                Button {
+                    runBleScan()
+                } label: {
+                    HStack(spacing: 5) {
+                        if scanning { ProgressView().scaleEffect(0.72) }
+                        Text(scanning ? "扫描中…" : "扫描附近")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .padding(.horizontal, 12).frame(minHeight: 34)
+                    .background(Brand.blue.opacity(scanning ? 0.10 : 0.14))
+                    .foregroundColor(Brand.blue)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(scanning)
+            }
+            Text("8 秒低延迟扫描、不过滤 UUID；优先显示含本车 VIN 的广播，兼容引力域与 4.7.3 的 FFF0 服务。")
+                .font(.system(size: 11)).foregroundColor(Brand.tertiary)
+
+            if scanning {
+                HStack(spacing: 8) {
+                    ProgressView().scaleEffect(0.8)
+                    Text("正在搜索附近车端蓝牙与数字钥匙广播…").font(.system(size: 11.5)).foregroundColor(Brand.secondary)
+                }
+                .padding(.vertical, 2)
+            } else if !discovered.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(discovered, id: \.identifier) { d in
+                        HStack(spacing: 8) {
+                            Image(systemName: d.hasVIN ? "car.side.fill" : "wave.3.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(d.hasVIN ? Brand.green : Brand.secondary)
+                                .frame(width: 24, height: 24)
+                                .background((d.hasVIN ? Brand.green : Brand.secondary).opacity(0.10))
+                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(d.name.isEmpty ? "未命名蓝牙设备" : d.name)
+                                    .font(.system(size: 12, weight: .semibold)).foregroundColor(Brand.text).lineLimit(1)
+                                Text("\(d.identifier.uuidString.prefix(8))… \(d.isConnectable ? "可连接" : "不可连接")")
+                                    .font(.system(size: 10, design: .monospaced)).foregroundColor(Brand.tertiary)
+                            }
+                            Spacer(minLength: 4)
+                            if d.hasVIN {
+                                Text("VIN 命中").font(.system(size: 9.5, weight: .bold)).foregroundColor(Brand.green)
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(Brand.green.opacity(0.12)).clipShape(Capsule())
+                            }
+                            Text("\(d.rssi) dBm").font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                .foregroundColor(Brand.secondary)
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 6)
+                        .background(Brand.bg)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                }
+            } else if scannedOnce {
+                Text("未发现 BLE 广播。确认蓝牙与定位权限已开启，靠近车端后再扫描。")
+                    .font(.system(size: 11.5)).foregroundColor(Brand.orange)
+            }
+            if !scanStatus.isEmpty {
+                Text(scanStatus).font(.system(size: 11)).foregroundColor(Brand.tertiary)
+            }
+        }
+        .padding(10)
+        .background(Brand.surface2)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Brand.stroke, lineWidth: 1))
+    }
+
+    @State private var scanStatus = ""
+
+    private func runBleScan() {
+        guard !scanning else { return }
+        scanning = true
+        scannedOnce = false
+        discovered = []
+        scanStatus = "准备扫描…"
+        let client = DigitalKeyBLEClient()
+        bleClient = client
+        client.startScan(vin: SessionStore.vin.isEmpty ? nil : SessionStore.vin, duration: 8, stopOnVINMatch: false) { result in
+            DispatchQueue.main.async {
+                scanning = false
+                scannedOnce = true
+                switch result {
+                case .success(let list):
+                    discovered = list
+                    let matched = list.filter { $0.hasVIN }.count
+                    scanStatus = list.isEmpty ? "扫描完成：0 个设备" : "扫描完成：\(list.count) 个设备，其中 \(matched) 个命中本车 VIN"
+                case .failure(let error):
+                    scanStatus = "扫描失败：\(error.localizedDescription)"
+                }
+            }
         }
     }
 

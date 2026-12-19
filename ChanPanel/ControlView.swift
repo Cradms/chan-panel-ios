@@ -121,7 +121,7 @@ struct ControlView: View {
                     }
                     Spacer()
                     if session.loading {
-                        ProgressView().tint(.white).scaleEffect(0.85).padding(.top, 6)
+                        ProgressView().tint(Brand.heroText).scaleEffect(0.85).padding(.top, 6)
                     }
                 }
 
@@ -149,13 +149,13 @@ struct ControlView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Brand.heroStroke, lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.28), radius: 22, x: 0, y: 12)
+        .shadow(color: Color.black.opacity(0.16), radius: 18, x: 0, y: 9)
     }
 
     private var carVisual: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color.white.opacity(0.065))
+                .fill(Brand.heroInset)
             if let img = session.carImage {
                 Image(uiImage: img)
                     .resizable().scaledToFit()
@@ -163,11 +163,11 @@ struct ControlView: View {
             } else {
                 Image(systemName: "car.side.fill")
                     .font(.system(size: 38, weight: .regular))
-                    .foregroundColor(Color.white.opacity(0.78))
+                    .foregroundColor(Brand.heroText.opacity(0.62))
             }
         }
         .frame(width: 112, height: 74)
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Brand.heroInsetStroke, lineWidth: 1))
         .accessibilityHidden(true)
     }
 
@@ -310,34 +310,63 @@ struct ControlView: View {
     }
 
     private func columns(_ action: ControlAction) -> Int {
-        // 双态开关至少有半个屏幕宽度，避免四列小卡片里滑动条和文字挤在一起。
-        if action.togglePartner != nil { return 2 }
+        // 所有动作（含双态开关）都尊重布局编辑里的 2/3/4 列宽度；窄宽度使用紧凑 Toggle 排版。
         let v = widths[action.rawValue] ?? 2
         return [2, 3, 4].contains(v) ? v : 2
     }
 
-    private func statusCaption(_ primary: ControlAction) -> String {
+    private struct ToggleSpec {
+        let title: String
+        let state: String
+        let icon: String
+        let color: Color
+        let isOn: Bool?
+        let onAction: ControlAction
+        let offAction: ControlAction
+    }
+
+    /// 原生 Toggle 绑定：isOn 与车辆实时状态同一语义，开启动作 / 关闭动作各自对应一条车控指令。
+    private func toggleSpec(_ primary: ControlAction) -> ToggleSpec {
         switch primary {
         case .lock:
-            guard let v = session.status?.locked else { return "车锁状态 · 等待刷新" }
-            return v ? "当前 · 已上锁" : "当前 · 未上锁"
+            let on = session.status?.locked
+            return ToggleSpec(title: "车锁", state: on == nil ? "等待刷新" : (on == true ? "已上锁" : "未上锁"),
+                              icon: on == true ? "lock.fill" : "lock.open.fill",
+                              color: on == true ? Brand.green : (on == false ? Brand.orange : Brand.tertiary),
+                              isOn: on, onAction: .lock, offAction: .unlock)
         case .remoteStart:
-            guard let v = session.status?.engineOn else { return "发动机 · 等待刷新" }
-            return v ? "当前 · 发动机运行" : "当前 · 已熄火"
+            let on = session.status?.engineOn
+            return ToggleSpec(title: "发动机", state: on == nil ? "等待刷新" : (on == true ? "发动机运行" : "已熄火"),
+                              icon: on == true ? "bolt.fill" : "poweroff",
+                              color: on == true ? Brand.green : (on == false ? Brand.secondary : Brand.tertiary),
+                              isOn: on, onAction: .remoteStart, offAction: .remoteStop)
         case .openAir:
-            guard let v = session.status?.acOn else { return "空调 · 等待刷新" }
-            return v ? "当前 · 空调开启" : "当前 · 空调关闭"
+            let on = session.status?.acOn
+            return ToggleSpec(title: "空调", state: on == nil ? "等待刷新" : (on == true ? "空调已开" : "空调已关"),
+                              icon: on == true ? "snowflake" : "fanblades",
+                              color: on == true ? Brand.blue : (on == false ? Brand.secondary : Brand.tertiary),
+                              isOn: on, onAction: .openAir, offAction: .closeAir)
         case .openWindows:
-            guard let v = session.status?.windowsClosed else { return "车窗 · 等待刷新" }
-            return v ? "当前 · 车窗全关" : "当前 · 车窗有开启"
+            let on = session.status?.windowsClosed
+            return ToggleSpec(title: "车窗", state: on == nil ? "等待刷新" : (on == true ? "车窗已关" : "车窗未关"),
+                              icon: on == true ? "rectangle.split.3x1" : "arrow.up.to.line",
+                              color: on == true ? Brand.green : (on == false ? Brand.orange : Brand.tertiary),
+                              isOn: on, onAction: .closeWindows, offAction: .openWindows)
         case .openSunroof:
-            guard let v = session.status?.sunroofOpen else { return "天窗 · 等待刷新" }
-            return v ? "当前 · 天窗开启" : "当前 · 天窗关闭"
+            let on = session.status?.sunroofOpen
+            return ToggleSpec(title: "天窗", state: on == nil ? "等待刷新" : (on == true ? "天窗已开" : "天窗已关"),
+                              icon: on == true ? "sun.max.fill" : "sun.min.fill",
+                              color: on == true ? Brand.purple : (on == false ? Brand.secondary : Brand.tertiary),
+                              isOn: on, onAction: .openSunroof, offAction: .closeSunroof)
         case .openTrunk:
-            guard let v = session.status?.trunkOpen else { return "后备箱 · 等待刷新" }
-            return v ? "当前 · 后备箱开启" : "当前 · 后备箱关闭"
+            let on = session.status?.trunkOpen
+            return ToggleSpec(title: "后备箱", state: on == nil ? "等待刷新" : (on == true ? "后备箱已开" : "后备箱已关"),
+                              icon: on == true ? "suitcase.fill" : "suitcase",
+                              color: on == true ? Brand.orange : (on == false ? Brand.secondary : Brand.tertiary),
+                              isOn: on, onAction: .openTrunk, offAction: .closeTrunk)
         default:
-            return ""
+            return ToggleSpec(title: primary.label, state: "", icon: primary.icon, color: tint(primary),
+                              isOn: nil, onAction: primary, offAction: primary)
         }
     }
 
@@ -372,83 +401,106 @@ struct ControlView: View {
         }
     }
 
-    private func pairSwitch(primary: ControlAction, target: ControlAction, cols: Int) -> some View {
-        let partner = primary.togglePartner ?? target
-        let color = tint(target)
-        let activeFont: CGFloat = cols == 4 ? 9.5 : 11.5
-        return GeometryReader { geo in
-            ZStack {
-                Capsule().fill(Brand.bg)
-                // 只显示非激活一侧的灰色文字；激活一侧由实色滑块承载，避免两层文字叠字。
-                HStack(spacing: 0) {
-                    if target == primary {
-                        Color.clear.frame(maxWidth: .infinity)
-                    } else {
-                        Text(primary.label)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundColor(Brand.tertiary.opacity(0.72))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity)
-                    }
-                    if target == partner {
-                        Color.clear.frame(maxWidth: .infinity)
-                    } else {
-                        Text(partner.label)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundColor(Brand.tertiary.opacity(0.72))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-
-                HStack(spacing: 4) {
-                    Image(systemName: target.icon).font(.system(size: activeFont, weight: .semibold))
-                    Text(target.label).font(.system(size: activeFont, weight: .semibold))
-                        .lineLimit(1).minimumScaleFactor(0.72)
-                }
-                .foregroundColor(.white)
-                .frame(width: max(30, geo.size.width / 2 - 4), height: 32)
-                .background(color)
-                .clipShape(Capsule())
-                .shadow(color: color.opacity(0.28), radius: 5, y: 2)
-                .offset(x: target == primary ? 2 : (geo.size.width / 2 + 2))
-                .animation(.spring(response: 0.36, dampingFraction: 0.84), value: target)
-            }
-        }
-        .frame(height: 36)
-    }
-
     private func tile(_ action: ControlAction) -> some View {
         let cols = columns(action)
         let total = UIScreen.main.bounds.width - 32
         let width = (total - CGFloat(cols - 1) * 10) / CGFloat(cols)
         let target = targetAction(for: action)
-        let busy = busyAction == target
-        let selected = editing && selectedAction == action
         let isPair = action.togglePartner != nil
+        let spec = toggleSpec(action)
+        let busy = busyAction != nil && (busyAction == target || (isPair && (busyAction == spec.onAction || busyAction == spec.offAction)))
+        let selected = editing && selectedAction == action
         let cardHeight: CGFloat
         if isPair {
-            cardHeight = action == .openAir ? 132 : 108
+            if cols == 2 {
+                cardHeight = action == .openAir ? 138 : 106
+            } else if cols == 3 {
+                cardHeight = action == .openAir ? 142 : 126
+            } else {
+                cardHeight = action == .openAir ? 132 : 114
+            }
         } else {
             cardHeight = cols == 4 ? 104 : 116
         }
         return VStack(alignment: .leading, spacing: 0) {
             if isPair {
-                HStack(spacing: 4) {
-                    Text(statusCaption(action))
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundColor(Brand.tertiary)
+                let binding = Binding<Bool>(
+                    get: { spec.isOn ?? false },
+                    set: { newValue in
+                        if editing { selectedAction = action; return }
+                        guard let current = spec.isOn, busyAction == nil, current != newValue else { return }
+                        pendingAction = newValue ? spec.onAction : spec.offAction
+                    }
+                )
+                if cols >= 3 {
+                    // 3/4 列：图标 → 状态大字 → 标题 + 缩小开关，宽度按钮真实生效且不溢出。
+                    HStack(alignment: .center, spacing: 4) {
+                        IconBadge(icon: spec.icon, tint: spec.color, size: cols == 4 ? 28 : 32)
+                            .animation(.spring(response: 0.30, dampingFraction: 0.82), value: spec.isOn)
+                        Spacer(minLength: 0)
+                        if busy { ProgressView().tint(spec.color).scaleEffect(0.74) }
+                        else if selected {
+                            Image(systemName: "checkmark.circle.fill").font(.system(size: 12)).foregroundColor(Brand.accent)
+                        }
+                    }
+                    Spacer(minLength: 2)
+                    Text(spec.state)
+                        .font(.system(size: cols == 4 ? 11.5 : 13, weight: .bold))
+                        .foregroundColor(spec.color)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Spacer(minLength: 4)
-                    if busy { ProgressView().tint(Brand.accent).scaleEffect(0.8) }
-                    else if selected {
-                        Image(systemName: "checkmark.circle.fill").foregroundColor(Brand.accent)
+                        .minimumScaleFactor(0.62)
+                        .animation(.easeInOut(duration: 0.18), value: spec.state)
+                    Spacer(minLength: 3)
+                    HStack(spacing: 2) {
+                        Text(spec.title)
+                            .font(.system(size: cols == 4 ? 9.5 : 10.5, weight: .medium))
+                            .foregroundColor(Brand.tertiary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
+                        Toggle("", isOn: binding)
+                            .labelsHidden()
+                            .tint(spec.color)
+                            .scaleEffect(cols == 4 ? 0.70 : 0.82, anchor: .trailing)
+                            .frame(width: cols == 4 ? 36 : 44, height: 28, alignment: .trailing)
+                            .disabled((spec.isOn == nil && !editing) || busyAction != nil)
+                            .accessibilityLabel("\(spec.title)开关")
+                            .accessibilityValue(spec.state)
+                            .accessibilityHint(spec.isOn == nil ? "车况刷新后可切换" : "切换为\(target.label)")
+                    }
+                } else {
+                    HStack(alignment: .center, spacing: 6) {
+                        IconBadge(icon: spec.icon, tint: spec.color, size: 34)
+                            .animation(.spring(response: 0.30, dampingFraction: 0.82), value: spec.isOn)
+                        Spacer(minLength: 2)
+                        if busy { ProgressView().tint(spec.color).scaleEffect(0.8) }
+                        else if selected {
+                            Image(systemName: "checkmark.circle.fill").foregroundColor(Brand.accent)
+                        }
+                    }
+                    Spacer(minLength: 6)
+                    HStack(alignment: .center, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(spec.title)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(Brand.tertiary)
+                            Text(spec.state)
+                                .font(.system(size: 14.5, weight: .bold))
+                                .foregroundColor(spec.color)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.70)
+                                .animation(.easeInOut(duration: 0.18), value: spec.state)
+                        }
+                        Spacer(minLength: 0)
+                        Toggle("", isOn: binding)
+                            .labelsHidden()
+                            .tint(spec.color)
+                            .disabled((spec.isOn == nil && !editing) || busyAction != nil)
+                            .accessibilityLabel("\(spec.title)开关")
+                            .accessibilityValue(spec.state)
+                            .accessibilityHint(spec.isOn == nil ? "车况刷新后可切换" : "切换为\(target.label)")
                     }
                 }
-                .frame(height: 20)
-                Spacer(minLength: 6)
-                pairSwitch(primary: action, target: target, cols: cols)
             } else {
                 HStack(alignment: .top) {
                     IconBadge(icon: target.icon, tint: tint(target), size: cols == 4 ? 34 : 42)
@@ -478,7 +530,7 @@ struct ControlView: View {
                             .frame(width: 32, height: 32)
                     }.buttonStyle(.plain)
                 }
-                .padding(.top, 3)
+                .padding(.top, 1)
             } else if action == .openAir {
                 Text("\(temp)℃").font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundColor(Brand.secondary)
                     .padding(.top, 2)
@@ -498,8 +550,8 @@ struct ControlView: View {
             if editing { selectedAction = action }
             else { pendingAction = target }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(target.label)，\(action == .openAir ? "设定 \(temp) 摄氏度" : "")")
+        .accessibilityElement(children: isPair ? .contain : .combine)
+        .accessibilityLabel(isPair ? "\(spec.title)，\(spec.state)" : "\(target.label)，\(action == .openAir ? "设定 \(temp) 摄氏度" : "")")
     }
 
     private func consumeWidgetAction() {

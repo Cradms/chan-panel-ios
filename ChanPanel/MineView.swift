@@ -115,7 +115,7 @@ struct MineView: View {
                             .foregroundColor(Brand.heroMuted)
                         Text(session.profile.nickName.isEmpty ? "已登录" : session.profile.nickName)
                             .font(.system(size: 21, weight: .bold, design: .rounded))
-                            .foregroundColor(.white).lineLimit(1)
+                            .foregroundColor(Brand.heroText).lineLimit(1)
                         Text(session.profile.mobile.isEmpty ? SessionStore.phone : session.profile.mobile)
                             .font(.system(size: 12.5)).foregroundColor(Brand.heroMuted)
                     }
@@ -123,11 +123,11 @@ struct MineView: View {
                     VStack(alignment: .trailing, spacing: 4) {
                         Text("\(session.cars.count) 辆")
                             .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
+                            .foregroundColor(Brand.heroText)
                         Text("已绑定").font(.system(size: 10.5)).foregroundColor(Brand.heroMuted)
                         Image(systemName: "chevron.right")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(Color.white.opacity(0.65)).padding(.top, 10)
+                            .foregroundColor(Brand.heroMuted.opacity(0.8)).padding(.top, 10)
                     }
                 }
                 .padding(18)
@@ -234,7 +234,7 @@ struct MineView: View {
                 RowLink(icon: "key.fill", title: "蓝牙数字钥匙", value: DigitalKeyUI.isConfigured ? "已导入" : "未获取")
             }.buttonStyle(.plain)
             Button { showAbout = true } label: {
-                RowLink(icon: "info.circle.fill", title: "关于", value: "v1.4.0 (186)")
+                RowLink(icon: "info.circle.fill", title: "关于", value: "v1.5.0 (188)")
             }.buttonStyle(.plain)
             Button(role: .destructive) { showLogout = true } label: {
                 Text("退出登录").font(.system(size: 14.5, weight: .medium)).foregroundColor(Brand.danger)
@@ -316,12 +316,12 @@ struct MineView: View {
                     Text("为长安汽车（引力域 / 小安控车）开发的第三方控车客户端 iOS 复刻版。")
                         .font(.system(size: 14)).foregroundColor(Brand.secondary)
                     Text("功能").font(.system(size: 15, weight: .semibold))
-                    Text("仪表盘车况、云端控车成对双态开关、多车切换、官方消息中心、行车轨迹、远程全景拍照、油耗记录与趋势、操作记录、控车码管理和独立 CHANVK1 蓝牙钥匙入口。")
+                    Text("仪表盘车况、原生 Toggle 双态控车（与实时状态双向绑定）、多车切换、官方消息中心、行车轨迹、远程全景拍照、油耗记录与趋势、操作记录、控车码管理和独立 CHANVK1 蓝牙钥匙入口。")
                         .font(.system(size: 13.5)).foregroundColor(Brand.secondary)
                     Text("声明").font(.system(size: 15, weight: .semibold))
                     Text("与长安汽车官方无关，协议与实现仅供学习研究。所有 token、控车码、车辆别名只保存在本机。")
                         .font(.system(size: 13.5)).foregroundColor(Brand.secondary)
-                    Text("版本 1.4.0 (186) · iOS 16+").font(.system(size: 12)).foregroundColor(Brand.tertiary)
+                    Text("版本 1.5.0 (188) · iOS 16+").font(.system(size: 12)).foregroundColor(Brand.tertiary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)

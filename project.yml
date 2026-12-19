@@ -5,24 +5,21 @@ options:
     iOS: "16.0"
   createIntermediateGroups: true
 
+# 单 target：小部件依赖 App Group，免费个人自签不携带该权限，注册后只能显示占位。
+# 撤下 ChanPanelWidgetExtension 与 App Group entitlements，保持主 App 可自签安装。
 targets:
   ChanPanel:
     type: application
     platform: iOS
     sources:
       - path: ChanPanel
-      - path: Shared
-    dependencies:
-      - target: ChanPanelWidgetExtension
-        embed: true
     settings:
       base:
         INFOPLIST_FILE: ChanPanel/Info.plist
-        CODE_SIGN_ENTITLEMENTS: ChanPanel/ChanPanel.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: io.github.aw1y2z.changan
         PRODUCT_NAME: ChanPanel
-        MARKETING_VERSION: "1.4.0"
-        CURRENT_PROJECT_VERSION: "186"
+        MARKETING_VERSION: "1.5.0"
+        CURRENT_PROJECT_VERSION: "188"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         ENABLE_BITCODE: "NO"
@@ -31,25 +28,3 @@ targets:
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"
         GENERATE_INFOPLIST_FILE: "NO"
-  ChanPanelWidgetExtension:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: ChanPanelWidget
-      - path: Shared
-    settings:
-      base:
-        INFOPLIST_FILE: ChanPanelWidget/Info.plist
-        CODE_SIGN_ENTITLEMENTS: ChanPanelWidget/ChanPanelWidget.entitlements
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.aw1y2z.changan.widget
-        PRODUCT_NAME: ChanPanelWidgetExtension
-        MARKETING_VERSION: "1.4.0"
-        CURRENT_PROJECT_VERSION: "186"
-        SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1"
-        APPLICATION_EXTENSION_API_ONLY: "YES"
-        SKIP_INSTALL: "YES"
-        GENERATE_INFOPLIST_FILE: "NO"
-        CODE_SIGN_IDENTITY: ""
-        CODE_SIGNING_REQUIRED: "NO"
-        CODE_SIGNING_ALLOWED: "NO"
