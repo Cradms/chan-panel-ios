@@ -4,119 +4,168 @@ import UIKit
 struct DashboardView: View {
     @EnvironmentObject var session: AppSession
 
-    private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
+    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
-                topCard
-                statsCard
+            VStack(spacing: 14) {
+                header
+                telemetryCard
+                sectionHeader
+                LazyVGrid(columns: columns, spacing: 10) {
+                    statTile("车锁", lockText, "lock.fill", abnormal: session.status?.locked == false)
+                    statTile("车门", doorText, "rectangle.portrait.and.arrow.forward", abnormal: doorText == "未关")
+                    statTile("车窗", windowText, "rectangle.split.3x1", abnormal: windowText == "未关")
+                    statTile("天窗", boolText(session.status?.sunroofOpen, "未关", "已关"), "sun.max.fill", abnormal: session.status?.sunroofOpen == true)
+                    statTile("后备箱", boolText(session.status?.trunkOpen, "未关", "已关"), "suitcase.fill", abnormal: session.status?.trunkOpen == true)
+                    statTile("引擎盖", boolText(session.status?.hoodOpen, "未关", "已关"), "car.side.fill", abnormal: session.status?.hoodOpen == true)
+                    statTile("空调", acText, "snowflake", abnormal: false)
+                    statTile("电瓶", (session.status?.battery ?? "--") + " V", "battery.75percent", abnormal: batteryLow)
+                    statTile("前胎压", (session.status?.tyreFront ?? "--") + " kPa", "circle.circle", abnormal: tyreWarn(session.status?.tyreFront))
+                    statTile("后胎压", (session.status?.tyreRear ?? "--") + " kPa", "circle.circle", abnormal: tyreWarn(session.status?.tyreRear))
+                    statTile("PM2.5", session.status?.pm25 ?? "--", "aqi.medium", abnormal: false)
+                    statTile("车内 / 车外", "\(session.status?.inTemp ?? "--") / \(session.status?.outTemp ?? "--") ℃", "thermometer.medium", abnormal: false)
+                    statTile("总里程", (session.status?.odometer ?? "--") + " km", "speedometer", abnormal: false)
+                    statTile("油耗", (session.status?.fuelEco ?? "--") + " L/100km", "fuelpump.fill", abnormal: false)
+                    statTile("钥匙", session.status?.keyPower ?? "--", "key.fill", abnormal: session.status?.keyPower == "低")
+                    statTile("水温", (session.status?.waterTemp ?? "--") + " ℃", "drop.fill", abnormal: false)
+                }
                 locationCard
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 20)
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 28)
         }
-        .background(Brand.bg.ignoresSafeArea())
-        .navigationTitle("仪表盘")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button { Task { await session.refreshAll() } } label: {
-                    Image(systemName: "arrow.clockwise").foregroundColor(Brand.red)
-                }
-            }
-        }
+        .background(AppBackground())
+        .navigationBarHidden(true)
         .refreshable { await session.refreshAll() }
     }
 
-    private var topCard: some View {
-        VStack(spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(session.carTitle).font(.system(size: 18, weight: .bold)).foregroundColor(Brand.text)
-                    Text(session.selectedCar?.vin ?? SessionStore.vin)
-                        .font(.system(size: 11)).foregroundColor(Brand.tertiary).lineLimit(1)
-                }
-                Spacer()
-                Text("● 在线").font(.system(size: 11, weight: .medium)).foregroundColor(Brand.green)
+    private var header: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ScreenHeader(eyebrow: "TELEMETRY", title: "仪表盘",
+                         subtitle: "\(session.carTitle) · \(updatedText)")
+            Spacer(minLength: 0)
+            CircleIconButton(icon: "arrow.clockwise", tint: Brand.accent) {
+                Task { await session.refreshAll() }
             }
-
-            HStack(spacing: 10) {
-                statBox("续航", session.status?.range ?? "--", "km", warn: (Double(session.status?.range ?? "") ?? 999) < 50)
-                statBox("油量", session.status?.fuel ?? "--", "L", warn: (Double(session.status?.fuel ?? "") ?? 999) < 8)
-            }
-
-            if let img = session.carImage {
-                Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity).frame(height: 120)
-            } else {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14).fill(Brand.bg).frame(height: 120)
-                    Image(systemName: "car.side.fill").font(.system(size: 46)).foregroundColor(Brand.tertiary)
-                }
-            }
-
-            Text(updatedText).font(.system(size: 11)).foregroundColor(Brand.tertiary)
+            .accessibilityLabel("刷新车况")
         }
-        .card(radius: 16, padding: 14)
-    }
-
-    private func statBox(_ label: String, _ value: String, _ unit: String, warn: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.system(size: 11.5)).foregroundColor(Brand.tertiary)
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(value).font(.system(size: 24, weight: .bold, design: .rounded))
-                    .foregroundColor(warn ? Brand.orange : Brand.text)
-                Text(unit).font(.system(size: 11)).foregroundColor(Brand.tertiary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Brand.bg)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     private var updatedText: String {
         guard let d = session.lastUpdated else { return "等待刷新" }
-        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
         return "更新于 \(f.string(from: d))"
     }
 
-    private var statsCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "车辆状态", trailing: session.status == nil ? "等待刷新" : "")
-            LazyVGrid(columns: columns, spacing: 8) {
-                stat("车锁", lockText, abnormal: session.status?.locked == false)
-                stat("车门", doorText, abnormal: doorText == "未关")
-                stat("车窗", windowText, abnormal: windowText == "未关")
-                stat("天窗", boolText(session.status?.sunroofOpen, open: "未关", closed: "已关"), abnormal: session.status?.sunroofOpen == true)
-                stat("后备箱", boolText(session.status?.trunkOpen, open: "未关", closed: "已关"), abnormal: session.status?.trunkOpen == true)
-                stat("引擎盖", boolText(session.status?.hoodOpen, open: "未关", closed: "已关"), abnormal: session.status?.hoodOpen == true)
-                stat("空调", acText, abnormal: false)
-                stat("电瓶", (session.status?.battery ?? "--") + " V", abnormal: batteryLow)
-                stat("前胎压", (session.status?.tyreFront ?? "--") + " kPa", abnormal: tyreWarn(session.status?.tyreFront))
-                stat("后胎压", (session.status?.tyreRear ?? "--") + " kPa", abnormal: tyreWarn(session.status?.tyreRear))
-                stat("PM2.5", session.status?.pm25 ?? "--", abnormal: false)
-                stat("车内 / 车外", "\(session.status?.inTemp ?? "--") / \(session.status?.outTemp ?? "--") ℃", abnormal: false)
-                stat("总里程", (session.status?.odometer ?? "--") + " km", abnormal: false)
-                stat("油耗", (session.status?.fuelEco ?? "--") + " L/100km", abnormal: false)
-                stat("钥匙", session.status?.keyPower ?? "--", abnormal: session.status?.keyPower == "低")
-                stat("水温", (session.status?.waterTemp ?? "--") + " ℃", abnormal: false)
+    // MARK: Telemetry hero
+
+    private var telemetryCard: some View {
+        ZStack(alignment: .topTrailing) {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(LinearGradient(colors: [Brand.heroTop, Brand.heroBottom],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+            Circle().fill(Brand.accent.opacity(0.20))
+                .frame(width: 190, height: 190).blur(radius: 36).offset(x: 60, y: -84)
+            Circle().fill(Brand.blue.opacity(0.16))
+                .frame(width: 170, height: 170).blur(radius: 38).offset(x: -160, y: 120)
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("车辆遥测")
+                            .font(.system(size: 10.5, weight: .bold)).tracking(1.2)
+                            .foregroundColor(Brand.heroMuted)
+                        HStack(spacing: 6) {
+                            Circle().fill(Brand.green).frame(width: 7, height: 7)
+                            Text("实时车况").font(.system(size: 12, weight: .semibold)).foregroundColor(Brand.heroText)
+                        }
+                    }
+                    Spacer()
+                    if let img = session.carImage {
+                        Image(uiImage: img).resizable().scaledToFit().frame(width: 132, height: 74)
+                    } else {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.06))
+                            Image(systemName: "car.side.fill").font(.system(size: 38)).foregroundColor(Color.white.opacity(0.76))
+                        }
+                        .frame(width: 128, height: 72)
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.heroStroke, lineWidth: 1))
+                    }
+                }
+
+                HStack(spacing: 22) {
+                    MetricBlock(label: "续航", value: session.status?.range ?? "--", unit: "km",
+                                tint: rangeLow ? Brand.orange : Brand.heroText)
+                    MetricBlock(label: "油量", value: session.status?.fuel ?? "--", unit: "L",
+                                tint: fuelLow ? Brand.orange : Brand.heroText)
+                    MetricBlock(label: "总里程", value: session.status?.odometer ?? "--", unit: "km")
+                }
+
+                HStack(spacing: 6) {
+                    Image(systemName: "clock").font(.system(size: 11))
+                    Text(session.status?.terminalTime?.isEmpty == false ? session.status?.terminalTime ?? "" : "车端时间 --")
+                        .font(.system(size: 11.5)).lineLimit(1)
+                    Spacer()
+                    Image(systemName: "location.fill").font(.system(size: 10))
+                    Text(addressShort).font(.system(size: 11.5)).lineLimit(1)
+                }
+                .foregroundColor(Brand.heroMuted)
             }
+            .padding(18)
         }
-        .card(radius: 16, padding: 14)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Brand.heroStroke, lineWidth: 1))
+        .shadow(color: .black.opacity(0.26), radius: 22, y: 12)
     }
 
-    private func stat(_ label: String, _ value: String, abnormal: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.system(size: 11.5)).foregroundColor(Brand.tertiary)
-            Text(value).font(.system(size: 14.5, weight: .semibold))
-                .foregroundColor(abnormal ? Brand.orange : Brand.text)
-                .lineLimit(1).minimumScaleFactor(0.75)
+    private var rangeLow: Bool { (Double(session.status?.range ?? "") ?? 999) < 50 }
+    private var fuelLow: Bool { (Double(session.status?.fuel ?? "") ?? 999) < 8 }
+
+    private var addressShort: String {
+        if let a = session.location?["address"] as? String, !a.isEmpty { return a }
+        if let lat = session.status?.lat, let lng = session.status?.lng {
+            return String(format: "%.4f, %.4f", lat, lng)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(Brand.bg)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        return "位置获取中"
+    }
+
+    private var sectionHeader: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("车辆状态").font(.system(size: 17, weight: .bold)).foregroundColor(Brand.text)
+            Spacer()
+            Text(session.status == nil ? "等待刷新" : "16 项检测")
+                .font(.system(size: 11.5, weight: .medium)).foregroundColor(Brand.tertiary)
+        }
+        .padding(.top, 4)
+    }
+
+    private func statTile(_ label: String, _ value: String, _ icon: String, abnormal: Bool) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            IconBadge(icon: icon, tint: abnormal ? Brand.orange : Brand.secondary, size: 36)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Text(label).font(.system(size: 11.5, weight: .medium)).foregroundColor(Brand.tertiary)
+                    if abnormal { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 9)).foregroundColor(Brand.orange) }
+                }
+                Text(value)
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundColor(abnormal ? Brand.orange : Brand.text)
+                    .lineLimit(1).minimumScaleFactor(0.68)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
+        .background(Brand.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .stroke(abnormal ? Brand.orange.opacity(0.35) : Brand.stroke, lineWidth: 1))
+        .shadow(color: .black.opacity(0.04), radius: 8, y: 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label)，\(value)\(abnormal ? "，需注意" : "")")
     }
 
     private var lockText: String {
@@ -139,7 +188,7 @@ struct DashboardView: View {
         return c ? "已关" : "未关"
     }
 
-    private func boolText(_ v: Bool?, open: String, closed: String) -> String {
+    private func boolText(_ v: Bool?, _ open: String, _ closed: String) -> String {
         guard let b = v else { return "--" }
         return b ? open : closed
     }
@@ -148,7 +197,7 @@ struct DashboardView: View {
         guard let on = session.status?.acOn else { return "--" }
         if !on { return "已关" }
         let w = session.status?.acWind ?? ""
-        return "开 \(session.status?.acTemperature ?? "--")℃" + (w.isEmpty ? "" : " · \(w)档")
+        return "\(session.status?.acTemperature ?? "--")℃" + (w.isEmpty ? "" : " · \(w) 档")
     }
 
     private var batteryLow: Bool {
@@ -166,20 +215,37 @@ struct DashboardView: View {
         return false
     }
 
+    // MARK: Location
+
     private var locationCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("车辆位置").font(.system(size: 14, weight: .semibold)).foregroundColor(Brand.text)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                IconBadge(icon: "location.fill", tint: Brand.accent, size: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("车辆位置").font(.system(size: 15, weight: .semibold)).foregroundColor(Brand.text)
+                    Text(metaText).font(.system(size: 11.5)).foregroundColor(Brand.tertiary).lineLimit(1)
+                }
                 Spacer()
-                Button("查看地图 ›") { openMap() }
-                    .font(.system(size: 12.5, weight: .medium)).foregroundColor(Brand.red)
-                    .disabled(session.status?.lat == nil || session.status?.lng == nil)
+                Button {
+                    openMap()
+                } label: {
+                    HStack(spacing: 5) {
+                        Text("导航").font(.system(size: 12.5, weight: .semibold))
+                        Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundColor(Brand.accent)
+                    .padding(.horizontal, 12).frame(minHeight: 38)
+                    .background(Brand.redSoft).clipShape(Capsule())
+                }
+                .buttonStyle(PressableTileStyle())
+                .disabled(session.status?.lat == nil || session.status?.lng == nil)
             }
-            Text(addressText).font(.system(size: 14)).foregroundColor(Brand.text)
-            Text(metaText).font(.system(size: 11.5)).foregroundColor(Brand.tertiary)
+            Text(addressText)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(Brand.text)
+                .lineLimit(2)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(radius: 16, padding: 14)
+        .card(radius: 20, padding: 14)
     }
 
     private var addressText: String {

@@ -25,7 +25,8 @@ struct FlowLayout: Layout {
             if x > bounds.minX && x + size.width > bounds.maxX {
                 x = bounds.minX; y += rowH + spacing; rowH = 0
             }
-            sv.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: size.width, height: size.height))
+            sv.place(at: CGPoint(x: x, y: y),
+                     proposal: ProposedViewSize(width: size.width, height: size.height))
             x += size.width + spacing
             rowH = max(rowH, size.height)
         }
@@ -36,11 +37,15 @@ struct SectionTitle: View {
     let title: String
     var trailing: String = ""
     var body: some View {
-        HStack {
-            Text(title).font(.system(size: 14, weight: .semibold)).foregroundColor(Brand.text)
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(Brand.text)
             Spacer()
             if !trailing.isEmpty {
-                Text(trailing).font(.system(size: 12)).foregroundColor(Brand.tertiary)
+                Text(trailing)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(Brand.tertiary)
             }
         }
     }
@@ -51,46 +56,90 @@ struct RowLink: View {
     let title: String
     var value: String = ""
     var badge: Int = 0
+
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).foregroundColor(Brand.red).frame(width: 22)
-            Text(title).font(.system(size: 14.5)).foregroundColor(Brand.text)
+        HStack(spacing: 12) {
+            IconBadge(icon: icon, tint: Brand.secondary, size: 34)
+            Text(title)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(Brand.text)
             Spacer()
             if badge > 0 {
                 Text("\(badge)")
-                    .font(.system(size: 11, weight: .bold)).foregroundColor(.white)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Brand.red).clipShape(Capsule())
+                    .font(.system(size: 11, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Brand.accent).clipShape(Capsule())
             }
             if !value.isEmpty {
-                Text(value).font(.system(size: 12.5)).foregroundColor(Brand.tertiary)
+                Text(value)
+                    .font(.system(size: 12.5))
+                    .foregroundColor(Brand.tertiary)
+                    .lineLimit(1)
             }
-            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundColor(Brand.tertiary)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Brand.tertiary.opacity(0.8))
         }
-        .padding(.vertical, 10)
+        .frame(minHeight: 50)
         .contentShape(Rectangle())
+    }
+}
+
+struct RowDivider: View {
+    var body: some View {
+        Rectangle().fill(Brand.stroke).frame(height: 1).padding(.leading, 46)
     }
 }
 
 struct ToastView: View {
     let text: String
     var body: some View {
-        Text(text)
-            .font(.system(size: 13, weight: .medium))
-            .foregroundColor(.white)
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(Color.black.opacity(0.82))
-            .clipShape(Capsule())
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 14))
+            Text(text).font(.system(size: 13, weight: .medium)).lineLimit(3)
+        }
+        .foregroundColor(.white)
+        .padding(.horizontal, 16).padding(.vertical, 11)
+        .background(.ultraThinMaterial)
+        .background(Color(hex: 0x0B1120).opacity(0.92))
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .shadow(color: .black.opacity(0.28), radius: 16, y: 8)
     }
 }
 
 struct EmptyTip: View {
     let text: String
+    var icon: String = "tray"
     var body: some View {
-        Text(text)
-            .font(.system(size: 13))
-            .foregroundColor(Brand.tertiary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 24)
+        VStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 24, weight: .medium)).foregroundColor(Brand.tertiary)
+            Text(text).font(.system(size: 13)).foregroundColor(Brand.tertiary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 26)
+    }
+}
+
+/// 小型图标按钮（44pt 点击区）。
+struct CircleIconButton: View {
+    let icon: String
+    var tint: Color = Brand.accent
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(tint)
+                .frame(width: 44, height: 44)
+                .background(Brand.surface)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(Brand.stroke, lineWidth: 1))
+        }
+        .buttonStyle(PressableTileStyle())
     }
 }

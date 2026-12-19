@@ -48,7 +48,7 @@ struct VehicleDataView: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 24)
         }
-        .background(Brand.bg.ignoresSafeArea())
+        .background(AppBackground())
         .navigationTitle(mode.title)
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }

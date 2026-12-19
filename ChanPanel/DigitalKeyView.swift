@@ -37,7 +37,7 @@ struct DigitalKeyView: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 24)
         }
-        .background(Brand.bg.ignoresSafeArea())
+        .background(AppBackground())
         .navigationTitle("蓝牙数字钥匙")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }

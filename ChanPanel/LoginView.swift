@@ -28,47 +28,49 @@ struct LoginView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                Text("CHAN-Panel")
-                    .font(.system(size: 28, weight: .bold))
-                    .foregroundColor(Brand.text)
-                    .padding(.top, 34)
+                brandHeader
 
-                HStack(spacing: 0) {
+                HStack(spacing: 4) {
                     tabButton("引力通道", 0)
                     tabButton("小安通道", 1)
                 }
-                .padding(.top, 12)
+                .padding(4)
+                .background(Brand.surface2)
+                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(Brand.stroke, lineWidth: 1))
+                .padding(.top, 18)
 
                 Text(channel == 0 ? "官方全功能通道（推荐）" : "小程序备用通道（功能较少）")
-                    .font(.system(size: 12))
+                    .font(.system(size: 12.5))
                     .foregroundColor(Brand.tertiary)
-                    .padding(.top, 6)
+                    .padding(.top, 8)
 
                 phoneCard
-                    .padding(.top, 20)
+                    .padding(.top, 16)
 
-                Text("— 或使用引力域 App 扫码（可免 PIN 控车）—")
-                    .font(.system(size: 12))
-                    .foregroundColor(Brand.tertiary)
-                    .padding(.top, 22)
-                    .padding(.bottom, 10)
+                HStack(spacing: 10) {
+                    Rectangle().fill(Brand.stroke).frame(height: 1)
+                    Text("或使用引力域 App 扫码")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundColor(Brand.tertiary)
+                        .fixedSize()
+                    Rectangle().fill(Brand.stroke).frame(height: 1)
+                }
+                .padding(.top, 22)
+                .padding(.bottom, 12)
 
                 qrCard
 
                 if qrRetry {
                     Button("刷新二维码") { Task { await loadQr() } }
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(Brand.red)
-                        .padding(.horizontal, 22).padding(.vertical, 10)
-                        .background(Brand.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .buttonStyle(BrandButtonStyle(filled: false))
                         .padding(.top, 14)
                 }
             }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, 20)
             .padding(.bottom, 36)
         }
-        .background(Brand.bg.ignoresSafeArea())
+        .background(AppBackground())
         .onReceive(ticker) { _ in if countdown > 0 { countdown -= 1 } }
         .onChange(of: phone) { newValue in
             if channel == 0 && newValue.count == 11 && captchaImage == nil && !smsSent {
@@ -78,17 +80,47 @@ struct LoginView: View {
         .task(id: qrGeneration) { await pollQr() }
     }
 
+    private var brandHeader: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(LinearGradient(colors: [Brand.accent, Brand.accentStrong],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                Image(systemName: "car.side.fill")
+                    .font(.system(size: 29, weight: .medium))
+                    .foregroundColor(.white)
+            }
+            .frame(width: 66, height: 66)
+            .shadow(color: Brand.accent.opacity(0.35), radius: 18, y: 8)
+
+            Text("CHAN-Panel")
+                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                .foregroundColor(Brand.text)
+            Text("CONNECTED CAR · IOS")
+                .font(.system(size: 10, weight: .bold))
+                .tracking(2.2)
+                .foregroundColor(Brand.accent)
+        }
+        .padding(.top, 28)
+    }
+
     private func tabButton(_ title: String, _ value: Int) -> some View {
-        Button {
+        let selected = channel == value
+        return Button {
             channel = value
             captchaKey = nil; captchaImage = nil; needCaptcha = false; smsSent = false
             code = ""; statusText = ""; countdown = 0
         } label: {
             Text(title)
-                .font(.system(size: 15, weight: channel == value ? .bold : .regular))
-                .foregroundColor(channel == value ? Brand.text : Brand.tertiary)
-                .padding(.horizontal, 16).padding(.vertical, 8)
+                .font(.system(size: 14.5, weight: .semibold))
+                .foregroundColor(selected ? Brand.text : Brand.tertiary)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 42)
+                .background(selected ? Brand.surface : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .shadow(color: selected ? Color.black.opacity(0.08) : .clear, radius: 6, y: 2)
         }
+        .buttonStyle(PressableTileStyle())
     }
 
     private var phoneCard: some View {
@@ -145,7 +177,7 @@ struct LoginView: View {
                     .frame(maxWidth: .infinity)
             }
         }
-        .card(radius: 16, padding: 16)
+        .card(radius: 24, padding: 18)
     }
 
     private var qrCard: some View {
@@ -164,10 +196,11 @@ struct LoginView: View {
                 .foregroundColor(Brand.secondary)
                 .multilineTextAlignment(.center)
         }
-        .padding(18)
+        .padding(20)
         .background(Brand.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.stroke))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Brand.stroke, lineWidth: 1))
+        .shadow(color: .black.opacity(0.05), radius: 12, y: 6)
     }
 
     private func loadCaptcha() async {

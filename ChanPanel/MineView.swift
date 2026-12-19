@@ -21,7 +21,7 @@ struct MineView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: 14) {
                 accountCard
                 carsCard
                 messageCard
@@ -29,10 +29,11 @@ struct MineView: View {
                 settingsCard
                 footer
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 24)
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 28)
         }
-        .background(Brand.bg.ignoresSafeArea())
+        .background(AppBackground())
         .navigationTitle("我的")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { loadAvatar(); reloadUnread() }
@@ -98,20 +99,45 @@ struct MineView: View {
 
     private var accountCard: some View {
         Button { showAccount = true } label: {
-            HStack(spacing: 12) {
-                avatarImageOrPlaceholder
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(session.profile.nickName.isEmpty ? "已登录" : session.profile.nickName)
-                        .font(.system(size: 17, weight: .semibold)).foregroundColor(Brand.text)
-                    Text(session.profile.mobile.isEmpty ? SessionStore.phone : session.profile.mobile)
-                        .font(.system(size: 12.5)).foregroundColor(Brand.tertiary)
+            ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(LinearGradient(colors: [Brand.heroTop, Brand.heroBottom],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                Circle().fill(Brand.accent.opacity(0.2)).frame(width: 180, height: 180)
+                    .blur(radius: 34).offset(x: 58, y: -88)
+                HStack(spacing: 14) {
+                    avatarImageOrPlaceholder
+                        .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 2))
+                        .shadow(color: .black.opacity(0.25), radius: 10, y: 5)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("MY GARAGE")
+                            .font(.system(size: 10, weight: .bold)).tracking(1.5)
+                            .foregroundColor(Brand.heroMuted)
+                        Text(session.profile.nickName.isEmpty ? "已登录" : session.profile.nickName)
+                            .font(.system(size: 21, weight: .bold, design: .rounded))
+                            .foregroundColor(.white).lineLimit(1)
+                        Text(session.profile.mobile.isEmpty ? SessionStore.phone : session.profile.mobile)
+                            .font(.system(size: 12.5)).foregroundColor(Brand.heroMuted)
+                    }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text("\(session.cars.count) 辆")
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                        Text("已绑定").font(.system(size: 10.5)).foregroundColor(Brand.heroMuted)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(Color.white.opacity(0.65)).padding(.top, 10)
+                    }
                 }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundColor(Brand.tertiary)
+                .padding(18)
             }
-            .card(radius: 16, padding: 14)
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Brand.heroStroke, lineWidth: 1))
+            .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableTileStyle())
+        .accessibilityLabel("账号 \(session.profile.nickName.isEmpty ? "已登录" : session.profile.nickName)")
     }
 
     private var carsCard: some View {
@@ -123,8 +149,8 @@ struct MineView: View {
             } else {
                 ForEach(session.cars) { car in
                     Button { Task { await session.selectCar(car) } } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "car.fill").foregroundColor(Brand.red).frame(width: 24)
+                        HStack(spacing: 12) {
+                            IconBadge(icon: "car.fill", tint: Brand.accent, size: 34)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(SessionStore.aliasOf(car.carId).isEmpty ? car.displayName : SessionStore.aliasOf(car.carId))
                                     .font(.system(size: 14.5, weight: .medium)).foregroundColor(Brand.text)
@@ -148,7 +174,7 @@ struct MineView: View {
                 }
             }
         }
-        .card(radius: 16, padding: 14)
+        .card(radius: 20, padding: 14)
     }
 
     private var messageCard: some View {
@@ -167,7 +193,7 @@ struct MineView: View {
             }
             .buttonStyle(.plain)
         }
-        .card(radius: 16, padding: 14)
+        .card(radius: 20, padding: 14)
     }
 
     private var dataCard: some View {
@@ -186,7 +212,7 @@ struct MineView: View {
                 RowLink(icon: "lock.shield.fill", title: "控车码管理")
             }.buttonStyle(.plain)
         }
-        .card(radius: 16, padding: 14)
+        .card(radius: 20, padding: 14)
     }
 
     private var settingsCard: some View {
@@ -212,7 +238,7 @@ struct MineView: View {
                     .frame(maxWidth: .infinity).frame(height: 42)
             }
         }
-        .card(radius: 16, padding: 14)
+        .card(radius: 20, padding: 14)
     }
 
     private var footer: some View {

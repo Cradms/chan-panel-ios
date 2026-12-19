@@ -72,7 +72,7 @@ struct InfoCenterView: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 24)
         }
-        .background(Brand.bg.ignoresSafeArea())
+        .background(AppBackground())
         .navigationTitle(category.title)
         .navigationBarTitleDisplayMode(.inline)
         .task { await load(offset: 0) }
