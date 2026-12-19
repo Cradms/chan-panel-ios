@@ -10,6 +10,7 @@ struct MineView: View {
     @State private var showLogout = false
     @State private var showTheme = false
     @State private var showProtocol = false
+    @State private var showDefaultPage = false
     @State private var showDigitalKey = false
     @State private var renameCar: CarInfo?
     @State private var renameText = ""
@@ -43,6 +44,13 @@ struct MineView: View {
             Button("跟随系统") { session.setTheme(0) }
             Button("浅色") { session.setTheme(1) }
             Button("深色") { session.setTheme(2) }
+            Button("取消", role: .cancel) {}
+        }
+        .confirmationDialog("默认主页", isPresented: $showDefaultPage, titleVisibility: .visible) {
+            Button("仪表盘") { SessionStore.defaultPage = 0 }
+            Button("云端控车") { SessionStore.defaultPage = 1 }
+            Button("蓝牙控车") { SessionStore.defaultPage = 2 }
+            Button("我的") { SessionStore.defaultPage = 3 }
             Button("取消", role: .cancel) {}
         }
         .confirmationDialog("控车协议", isPresented: $showProtocol, titleVisibility: .visible) {
@@ -184,6 +192,9 @@ struct MineView: View {
     private var settingsCard: some View {
         VStack(alignment: .leading, spacing: 2) {
             SectionTitle(title: "设置")
+            Button { showDefaultPage = true } label: {
+                RowLink(icon: "house.fill", title: "默认主页", value: defaultPageLabel)
+            }.buttonStyle(.plain)
             Button { showTheme = true } label: {
                 RowLink(icon: "circle.lefthalf.filled", title: "深色模式", value: themeLabel)
             }.buttonStyle(.plain)
@@ -212,6 +223,15 @@ struct MineView: View {
 
     private var themeLabel: String {
         switch session.themeMode { case 1: return "浅色"; case 2: return "深色"; default: return "跟随系统" }
+    }
+
+    private var defaultPageLabel: String {
+        switch SessionStore.defaultPage {
+        case 0: return "仪表盘"
+        case 2: return "蓝牙控车"
+        case 3: return "我的"
+        default: return "云端控车"
+        }
     }
 
     private var protocolLabel: String {

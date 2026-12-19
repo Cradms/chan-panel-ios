@@ -5,6 +5,7 @@ struct ControlView: View {
     @EnvironmentObject var session: AppSession
 
     @State private var channel = 0
+    @State private var didInitChannel = false
     @State private var editing = false
     @State private var order: [ControlAction] = ControlAction.defaultOrder
     @State private var widths: [String: Int] = [:]
@@ -36,6 +37,10 @@ struct ControlView: View {
             }
         }
         .onAppear {
+            if !didInitChannel {
+                didInitChannel = true
+                channel = SessionStore.defaultPage == 2 ? 1 : 0
+            }
             let saved = SessionStore.controlOrder.compactMap { ControlAction(rawValue: $0) }
             var merged = saved.filter { ControlAction.allCases.contains($0) }
             for a in ControlAction.defaultOrder where !merged.contains(a) { merged.append(a) }

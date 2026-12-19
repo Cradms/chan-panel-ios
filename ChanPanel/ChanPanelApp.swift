@@ -40,6 +40,7 @@ struct RootView: View {
 struct MainTabs: View {
     @EnvironmentObject var session: AppSession
     @State private var tab = 0
+    @State private var didInit = false
 
     var body: some View {
         TabView(selection: $tab) {
@@ -59,5 +60,14 @@ struct MainTabs: View {
                 .tag(2)
         }
         .tint(Brand.red)
+        .onAppear {
+            guard !didInit else { return }
+            didInit = true
+            switch SessionStore.defaultPage {
+            case 0: tab = 1      // 仪表盘
+            case 3: tab = 2      // 我的
+            default: tab = 0     // 云端控车 / 蓝牙控车
+            }
+        }
     }
 }

@@ -67,7 +67,27 @@ enum SessionStore {
     static var profileCache: String { get { d.string(forKey: K.profileCache) ?? "" } set { d.set(newValue, forKey: K.profileCache) } }
     static var officialUid: String { get { d.string(forKey: K.officialUid) ?? "" } set { d.set(newValue, forKey: K.officialUid) } }
 
-    static var controlPin: String { get { d.string(forKey: K.controlPin) ?? "" } set { d.set(newValue, forKey: K.controlPin) } }
+    static var controlPin: String {
+        get {
+            let cid = carId
+            if !cid.isEmpty, let v = d.string(forKey: K.controlPin + "_" + cid) { return v }
+            return d.string(forKey: K.controlPin) ?? ""
+        }
+        set {
+            let cid = carId
+            if !cid.isEmpty { d.set(newValue, forKey: K.controlPin + "_" + cid) }
+            d.set(newValue, forKey: K.controlPin)
+        }
+    }
+
+    /// 默认主页：0 仪表盘 / 1 云端控车 / 2 蓝牙控车 / 3 我的
+    static var defaultPage: Int {
+        get {
+            let v = d.object(forKey: "default_page") as? Int ?? 1
+            return (0...3).contains(v) ? v : 1
+        }
+        set { d.set(max(0, min(3, newValue)), forKey: "default_page") }
+    }
     static var protocolMode: String { get { d.string(forKey: K.protocolMode) ?? "auto" } set { d.set(newValue, forKey: K.protocolMode) } }
     static var lastOkProtocol: String { get { d.string(forKey: K.lastOkProtocol) ?? "" } set { d.set(newValue, forKey: K.lastOkProtocol) } }
     static var themeMode: Int { get { d.integer(forKey: K.themeMode) } set { d.set(newValue, forKey: K.themeMode) } }
@@ -87,6 +107,9 @@ enum SessionStore {
                     K.phone, K.carId, K.carName, K.vin, K.carsCache, K.profileCache,
                     K.officialUid, K.controlPin, K.statusCache, K.statusCacheAt]
         keys.forEach { d.removeObject(forKey: $0) }
+        for key in d.dictionaryRepresentation().keys where key.hasPrefix(K.controlPin + "_") {
+            d.removeObject(forKey: key)
+        }
     }
 
     // MARK: car aliases
