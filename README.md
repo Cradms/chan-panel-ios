@@ -1,6 +1,6 @@
 # CHAN-Panel iOS
 
-长安汽车第三方控车客户端 **CHAN-Panel 1.1.5 (183)** 的 iOS 原生复刻（SwiftUI，iOS 16+，无第三方依赖）。
+长安汽车第三方控车客户端是基于 **CHAN-Panel 1.1.5 (183)** 的 iOS 原生复刻（SwiftUI，iOS 16+，无第三方依赖），当前版本 **1.2.0 (184)**。蓝牙钥匙直接调用官方引力域 3.3.0 的 `BlueLock`（“蓝牙解闭锁”）AppIntent。
 
 对应 Android APK：`io.github.aw1y2z.changan`，25,220,430 字节，SHA256 `79C718E4241703E64083E91434F139730CAA6C5B42FF72DB6F13B6B463F21A2C`。
 
@@ -16,7 +16,7 @@
 - **我的**：头像（相册/默认）、账号、多车切换、车辆改名（仅本机）、深色模式、控车协议、关于、退出登录。
 - **消息中心**：官方消息（APP-CONTROL / APP-SECURITY，分页、已读）+ 本机安全守护/点熄火记录。
 - **车辆数据**：行车轨迹（7/30/90 天）、全景照片、操作记录、控车码管理。
-- **蓝牙数字钥匙**：CHANVK1 / JSON / vkey.* 导入导出、Keychain 存储、CoreBluetooth 扫描/连接/服务发现/订阅、SELECT AID、STORE DATA 预认证。0082 握手与 8070 控车帧依赖官方 Android ARM64 白盒库的 KDF，本工程保留接口与明确降级，不包含该闭源库。
+- **蓝牙数字钥匙**：蓝牙控车页直接提供“运行蓝牙解闭锁”按钮。首次在系统「快捷指令」里新建一个包含引力域官方“蓝牙解闭锁”动作、命名为 `CHAN-蓝牙解闭锁` 的快捷指令；之后在 CHAN-Panel 一键调用。App 内已提供复制名称、打开快捷指令和步骤向导，无需导入任何私钥或奔波于多个方案。
 
 ## 工程结构
 
@@ -56,8 +56,15 @@ xcodebuild -project ChanPanel.xcodeproj -scheme ChanPanel -configuration Release
   -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
 ```
 
-## 已知边界
+## 蓝牙钥匙使用前提
+
+1. iPhone 保留官方引力域 3.3.0（或更新）并登录已开通蓝牙数字钥匙的账号。
+2. 首次打开 CHAN-Panel → 控车 → 蓝牙控车，按页面向导在系统「快捷指令」中新建同名快捷指令 `CHAN-蓝牙解闭锁`，动作选择引力域官方「蓝牙解闭锁」。
+3. 返回 CHAN-Panel 点击“运行蓝牙解闭锁”。
+
+蓝牙认证和车钥匙始终由官方 App 执行；CHAN-Panel 通过系统 Shortcuts URL 调起该动作，不读取或保存私钥。真车响应取决于车辆钥匙状态、停靠环境和官方动作本身。
+
+## 边界
 
 - 未签名 IPA，用 AltStore / Sideloadly / 爱思助手自签安装。
-- 蓝牙数字钥匙的完整 0082 握手与 8070 控车帧需要官方 `libcywall_wrapper.so` 内的白盒 KDF；iOS 端未包含该 Android 二进制。导入/导出、BLE 扫描连接、服务发现、SELECT AID、STORE DATA 预认证已实现。
 - 第三方开源客户端，与长安汽车官方无关。所有 token、控车码、车辆别名、钥匙材料只保存在本机。
