@@ -16,6 +16,7 @@ struct ControlView: View {
     @State private var draggingAction: ControlAction?
     @State private var pendingAction: ControlAction?
     @State private var temp = 24
+    @State private var showTempSheet = false
     @State private var toast: String?
 
     var body: some View {
@@ -66,6 +67,11 @@ struct ControlView: View {
                   message: Text(action == .openAir ? "空调设定 \(temp)℃" : "指令将发送到 \(session.carTitle)"),
                   primaryButton: .default(Text("执行")) { Task { await run(action) } },
                   secondaryButton: .cancel(Text("取消")))
+        }
+        .sheet(isPresented: $showTempSheet) {
+            TemperatureSheet(current: temp) { value in
+                applyTemperature(value)
+            }
         }
     }
 
@@ -471,7 +477,7 @@ struct ControlView: View {
         let busy = busyAction != nil && (busyAction == target || busyAction == spec.onAction || busyAction == spec.offAction)
         let cardHeight: CGFloat
         if action == .openAir {
-            cardHeight = cols == 2 ? 138 : (cols == 3 ? 142 : 132)
+            cardHeight = cols == 2 ? 128 : (cols == 3 ? 136 : 128)
         } else if cols == 3 {
             cardHeight = 124
         } else if cols == 4 {
@@ -562,22 +568,17 @@ struct ControlView: View {
                         .accessibilityHint(spec.isMomentary ? "点击执行并自动回位" : (unavailable ? "车况刷新后可切换" : "切换为\(target.label)"))
                 }
             }
-            if action == .openAir && cols == 2 {
-                HStack(spacing: 6) {
-                    Button { temp = max(16, temp - 1) } label: {
-                        Image(systemName: "minus.circle.fill").font(.system(size: 18)).foregroundColor(Brand.secondary)
-                            .frame(width: 32, height: 32)
-                    }.buttonStyle(.plain)
-                    Text("\(temp)℃").font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundColor(Brand.secondary)
-                    Button { temp = min(32, temp + 1) } label: {
-                        Image(systemName: "plus.circle.fill").font(.system(size: 18)).foregroundColor(Brand.accent)
-                            .frame(width: 32, height: 32)
-                    }.buttonStyle(.plain)
+            if action == .openAir {
+                HStack(spacing: 4) {
+                    Image(systemName: "thermometer.medium").font(.system(size: 10, weight: .semibold))
+                    Text(cols == 2 ? "设定 \(temp)℃ · 长按调温" : (cols == 3 ? "设定 \(temp)℃ · 长按" : "\(temp)℃"))
+                        .font(.system(size: cols == 2 ? 11 : 10, weight: .medium))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
-                .padding(.top, 1)
-            } else if action == .openAir {
-                Text("\(temp)℃").font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundColor(Brand.secondary)
-                    .padding(.top, 2)
+                .foregroundColor(Brand.secondary)
+                .padding(.top, 3)
             }
         }
         .padding(13)
@@ -589,11 +590,31 @@ struct ControlView: View {
         .shadow(color: Color.black.opacity(0.05), radius: 10, y: 5)
         .opacity(busy ? 0.76 : 1)
         .contentShape(Rectangle())
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+            guard action == .openAir, !editing, busyAction == nil else { return }
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            showTempSheet = true
+        })
         .onTapGesture {
             if editing { selectedAction = action }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(spec.title)，\(stateText)\(action == .openAir ? "，设定 \(temp) 摄氏度" : "")")
+        .accessibilityLabel("\(spec.title)，\(stateText)\(action == .openAir ? "，设定 \(temp) 摄氏度，长按调温" : "")")
+    }
+
+    /// 长按空调卡片设温：已开空调立即下发新温度；关闭时保存为下次开启温度。
+    private func applyTemperature(_ value: Int) {
+        let v = min(32, max(16, value))
+        temp = v
+        if session.status?.acOn == true, busyAction == nil {
+            Task { await run(.openAir) }
+        } else {
+            let msg = session.status?.acOn == false ? "已设定 \(v)℃，下次开启空调时使用" : "已设定 \(v)℃"
+            toast = msg
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                if toast == msg { toast = nil }
+            }
+        }
     }
 
     /// 滑动开关提交：本地立即跟手到目标位置，接口成功由刷新车况确认；失败/超时回弹到真实状态。
@@ -683,5 +704,98 @@ private struct SwitchDropDelegate: DropDelegate {
         dragging = nil
         onCommit()
         return true
+    }
+}
+
+/// 长按空调卡片弹出的温度设定面板：16–32℃ 步进 1℃，滑动条、加减与常用温度快捷选择。
+private struct TemperatureSheet: View {
+    let current: Int
+    let onApply: (Int) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: Int
+
+    init(current: Int, onApply: @escaping (Int) -> Void) {
+        self.current = current
+        self.onApply = onApply
+        _draft = State(initialValue: min(32, max(16, current)))
+    }
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 16) {
+                VStack(spacing: 2) {
+                    Text("空调目标温度").font(.system(size: 12, weight: .medium)).foregroundColor(Brand.tertiary)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(draft)").font(.system(size: 54, weight: .heavy, design: .rounded))
+                            .monospacedDigit().foregroundColor(Brand.text)
+                        Text("℃").font(.system(size: 22, weight: .bold, design: .rounded)).foregroundColor(Brand.secondary)
+                    }
+                }
+                .padding(.top, 4)
+
+                HStack(spacing: 12) {
+                    Button { draft = max(16, draft - 1) } label: {
+                        Image(systemName: "minus").font(.system(size: 16, weight: .bold))
+                            .frame(width: 44, height: 44).background(Brand.surface2)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(draft > 16 ? Brand.text : Brand.tertiary)
+                    .disabled(draft <= 16)
+                    .accessibilityLabel("降低温度")
+
+                    Slider(value: Binding(get: { Double(draft) }, set: { draft = min(32, max(16, Int($0.rounded()))) }),
+                           in: 16...32, step: 1)
+                        .tint(Brand.accent)
+
+                    Button { draft = min(32, draft + 1) } label: {
+                        Image(systemName: "plus").font(.system(size: 16, weight: .bold))
+                            .frame(width: 44, height: 44).background(Brand.surface2)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(draft < 32 ? Brand.text : Brand.tertiary)
+                    .disabled(draft >= 32)
+                    .accessibilityLabel("升高温度")
+                }
+
+                HStack(spacing: 8) {
+                    ForEach([18, 22, 24, 26, 28], id: \.self) { v in
+                        Button("\(v)℃") { draft = v }
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(draft == v ? .white : Brand.secondary)
+                            .frame(maxWidth: .infinity).frame(height: 34)
+                            .background(draft == v ? Brand.accent : Brand.surface2)
+                            .clipShape(Capsule())
+                    }
+                }
+
+                Text("车况当前设定 \(current)℃。空调已开时应用会立即下发新温度；空调关闭时先保存为下次开启温度。")
+                    .font(.system(size: 11.5)).foregroundColor(Brand.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Spacer(minLength: 0)
+
+                Button {
+                    onApply(draft)
+                    dismiss()
+                } label: {
+                    Text("应用 \(draft)℃").frame(maxWidth: .infinity).frame(minHeight: 48)
+                }
+                .buttonStyle(BrandButtonStyle())
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
+            .background(Brand.bg.ignoresSafeArea())
+            .navigationTitle("设定空调温度")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.height(420)])
     }
 }
