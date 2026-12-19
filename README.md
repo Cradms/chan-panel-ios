@@ -17,7 +17,7 @@
 - **消息中心**：官方消息（APP-CONTROL / APP-SECURITY，分页、已读）+ 本机安全守护/点熄火记录。
 - **车辆数据**：行车轨迹（7/30/90 天）、全景照片（新增“远程拍照 · 360 全景”按钮：m.iov 通道 `cmd=0 / type=photograph`，无控车码时弹出输入框，成功后约 25 秒自动刷新）、操作记录、控车码管理、油耗记录与云端日趋势。
 - **蓝牙数字钥匙**：独立 `CHANVK1` / JSON / `vkey.*` 导入导出、Keychain 存储、CoreBluetooth 扫描/连接/服务发现/预认证。0082 白盒 KDF 仍待从 Android 厂商库移植，未注入 provider 时握手会明确返回 `cryptoUnavailable`。
-- **桌面小部件**：新增 WidgetKit `ChanPanelWidgetExtension`（`io.github.aw1y2z.changan.widget`，small + medium），提供锁车/解锁/开空调/寻车/后备箱/启动快捷按钮；通过 `chanpanel://control/<rawValue>` 深链进 App 后直接下发，无需 App Group。签名方必须保留并重签 `PlugIns/ChanPanelWidgetExtension.appex` 才会出现在小组件库。
+- **桌面小部件**：新增 WidgetKit `ChanPanelWidgetExtension`（`io.github.aw1y2z.changan.widget`，small + medium），小/中尺寸提供锁车、解锁、开空调、寻车四个快捷按钮；通过 `chanpanel://control/<rawValue>` 深链进 App 后直接下发，无需 App Group。扩展数据还包含后备箱、启动动作，后续可扩充布局。签名方必须保留并重签 `PlugIns/ChanPanelWidgetExtension.appex` 才会出现在小组件库。
 
 ## 工程结构
 
