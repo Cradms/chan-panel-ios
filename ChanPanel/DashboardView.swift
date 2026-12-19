@@ -36,7 +36,7 @@ struct DashboardView: View {
                 locationCard
             }
             .padding(.horizontal, 16)
-            .padding(.top, 6)
+            .padding(.top, 48)
             .padding(.bottom, 28)
         }
         .background(AppBackground())
@@ -46,7 +46,7 @@ struct DashboardView: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
-            ScreenHeader(eyebrow: "TELEMETRY", title: "仪表盘",
+            ScreenHeader(eyebrow: "MIDNIGHT COCKPIT · TELEMETRY", title: "仪表盘",
                          subtitle: "\(session.carTitle) · \(updatedText)")
             Spacer(minLength: 0)
             CircleIconButton(icon: "arrow.clockwise", tint: Brand.accent) {

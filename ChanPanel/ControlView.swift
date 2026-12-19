@@ -30,7 +30,7 @@ struct ControlView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 6)
+            .padding(.top, 48)
             .padding(.bottom, 28)
         }
         .background(AppBackground())
@@ -310,8 +310,35 @@ struct ControlView: View {
     }
 
     private func columns(_ action: ControlAction) -> Int {
+        // 双态开关至少有半个屏幕宽度，避免四列小卡片里滑动条和文字挤在一起。
+        if action.togglePartner != nil { return 2 }
         let v = widths[action.rawValue] ?? 2
         return [2, 3, 4].contains(v) ? v : 2
+    }
+
+    private func statusCaption(_ primary: ControlAction) -> String {
+        switch primary {
+        case .lock:
+            guard let v = session.status?.locked else { return "车锁状态 · 等待刷新" }
+            return v ? "当前 · 已上锁" : "当前 · 未上锁"
+        case .remoteStart:
+            guard let v = session.status?.engineOn else { return "发动机 · 等待刷新" }
+            return v ? "当前 · 发动机运行" : "当前 · 已熄火"
+        case .openAir:
+            guard let v = session.status?.acOn else { return "空调 · 等待刷新" }
+            return v ? "当前 · 空调开启" : "当前 · 空调关闭"
+        case .openWindows:
+            guard let v = session.status?.windowsClosed else { return "车窗 · 等待刷新" }
+            return v ? "当前 · 车窗全关" : "当前 · 车窗有开启"
+        case .openSunroof:
+            guard let v = session.status?.sunroofOpen else { return "天窗 · 等待刷新" }
+            return v ? "当前 · 天窗开启" : "当前 · 天窗关闭"
+        case .openTrunk:
+            guard let v = session.status?.trunkOpen else { return "后备箱 · 等待刷新" }
+            return v ? "当前 · 后备箱开启" : "当前 · 后备箱关闭"
+        default:
+            return ""
+        }
     }
 
     private func tint(_ action: ControlAction) -> Color {
@@ -348,34 +375,47 @@ struct ControlView: View {
     private func pairSwitch(primary: ControlAction, target: ControlAction, cols: Int) -> some View {
         let partner = primary.togglePartner ?? target
         let color = tint(target)
-        let activeFont: CGFloat = cols == 4 ? 8.5 : 10.5
+        let activeFont: CGFloat = cols == 4 ? 9.5 : 11.5
         return GeometryReader { geo in
             ZStack {
                 Capsule().fill(Brand.bg)
+                // 只显示非激活一侧的灰色文字；激活一侧由实色滑块承载，避免两层文字叠字。
                 HStack(spacing: 0) {
-                    Text(primary.label)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                    Text(partner.label)
-                        .frame(maxWidth: .infinity, alignment: .center)
+                    if target == primary {
+                        Color.clear.frame(maxWidth: .infinity)
+                    } else {
+                        Text(primary.label)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundColor(Brand.tertiary.opacity(0.72))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                    }
+                    if target == partner {
+                        Color.clear.frame(maxWidth: .infinity)
+                    } else {
+                        Text(partner.label)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundColor(Brand.tertiary.opacity(0.72))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
-                .font(.system(size: cols == 4 ? 8 : 10, weight: .medium))
-                .foregroundColor(Brand.tertiary.opacity(0.62))
 
-                HStack(spacing: 3) {
+                HStack(spacing: 4) {
                     Image(systemName: target.icon).font(.system(size: activeFont, weight: .semibold))
                     Text(target.label).font(.system(size: activeFont, weight: .semibold))
-                        .lineLimit(1).minimumScaleFactor(0.58)
+                        .lineLimit(1).minimumScaleFactor(0.72)
                 }
-                .foregroundColor(color)
-                .frame(width: max(28, geo.size.width / 2 - 4), height: 24)
-                .background(color.opacity(0.16))
+                .foregroundColor(.white)
+                .frame(width: max(30, geo.size.width / 2 - 4), height: 32)
+                .background(color)
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(color.opacity(0.38), lineWidth: 1))
-                .offset(x: target == primary ? -(geo.size.width / 4) : (geo.size.width / 4))
-                .animation(.spring(response: 0.38, dampingFraction: 0.80), value: target)
+                .shadow(color: color.opacity(0.28), radius: 5, y: 2)
+                .offset(x: target == primary ? 2 : (geo.size.width / 2 + 2))
+                .animation(.spring(response: 0.36, dampingFraction: 0.84), value: target)
             }
         }
-        .frame(height: 26)
+        .frame(height: 36)
     }
 
     private func tile(_ action: ControlAction) -> some View {
@@ -386,20 +426,40 @@ struct ControlView: View {
         let busy = busyAction == target
         let selected = editing && selectedAction == action
         let isPair = action.togglePartner != nil
+        let cardHeight: CGFloat
+        if isPair {
+            cardHeight = action == .openAir ? 132 : 108
+        } else {
+            cardHeight = cols == 4 ? 104 : 116
+        }
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                IconBadge(icon: target.icon, tint: tint(target), size: cols == 4 ? 34 : 42)
-                    .animation(.spring(response: 0.34, dampingFraction: 0.82), value: target)
-                Spacer(minLength: 4)
-                if busy { ProgressView().tint(Brand.accent) }
-                else if selected {
-                    Image(systemName: "checkmark.circle.fill").foregroundColor(Brand.accent)
-                }
-            }
-            Spacer(minLength: 5)
             if isPair {
+                HStack(spacing: 4) {
+                    Text(statusCaption(action))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundColor(Brand.tertiary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Spacer(minLength: 4)
+                    if busy { ProgressView().tint(Brand.accent).scaleEffect(0.8) }
+                    else if selected {
+                        Image(systemName: "checkmark.circle.fill").foregroundColor(Brand.accent)
+                    }
+                }
+                .frame(height: 20)
+                Spacer(minLength: 6)
                 pairSwitch(primary: action, target: target, cols: cols)
             } else {
+                HStack(alignment: .top) {
+                    IconBadge(icon: target.icon, tint: tint(target), size: cols == 4 ? 34 : 42)
+                        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: target)
+                    Spacer(minLength: 4)
+                    if busy { ProgressView().tint(Brand.accent) }
+                    else if selected {
+                        Image(systemName: "checkmark.circle.fill").foregroundColor(Brand.accent)
+                    }
+                }
+                Spacer(minLength: 5)
                 Text(target.label)
                     .font(.system(size: cols == 4 ? 12.5 : 15, weight: .semibold))
                     .foregroundColor(Brand.text)
@@ -418,14 +478,14 @@ struct ControlView: View {
                             .frame(width: 32, height: 32)
                     }.buttonStyle(.plain)
                 }
-                .padding(.top, 2)
+                .padding(.top, 3)
             } else if action == .openAir {
                 Text("\(temp)℃").font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundColor(Brand.secondary)
                     .padding(.top, 2)
             }
         }
         .padding(13)
-        .frame(width: width, height: cols == 4 ? 104 : 116, alignment: .leading)
+        .frame(width: width, height: cardHeight, alignment: .leading)
         .background(Brand.surface)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
