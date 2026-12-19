@@ -1,0 +1,33 @@
+name: Fetch Codemagic IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: Codemagic build ID
+        required: true
+        default: 6b25f6aa88051f017a9b9bc2
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download IPA from Codemagic
+        env:
+          CM_TOKEN: ${{ secrets.CM_TOKEN }}
+          BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          set -euo pipefail
+          url=$(curl -fsSL -H "x-auth-token: $CM_TOKEN" \
+            "https://api.codemagic.io/builds/$BUILD_ID" | \
+            python3 -c 'import json,sys; print(json.load(sys.stdin)["build"]["artefacts"][0]["url"])')
+          echo "artifact url: $url"
+          curl -fsSL -H "x-auth-token: $CM_TOKEN" "$url" -o CHAN-Panel-unsigned.ipa
+          test $(stat -c%s CHAN-Panel-unsigned.ipa) -gt 1000000
+          sha256sum CHAN-Panel-unsigned.ipa
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: CHAN-Panel-unsigned
+          path: CHAN-Panel-unsigned.ipa
+          if-no-files-found: error

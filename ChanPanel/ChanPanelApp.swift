@@ -1,6 +1,7 @@
 import SwiftUI
 
 @main
+@MainActor
 struct ChanPanelApp: App {
     @StateObject private var session = AppSession()
 

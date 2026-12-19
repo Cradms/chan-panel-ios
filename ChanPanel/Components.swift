@@ -25,7 +25,7 @@ struct FlowLayout: Layout {
             if x > bounds.minX && x + size.width > bounds.maxX {
                 x = bounds.minX; y += rowH + spacing; rowH = 0
             }
-            sv.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            sv.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: size.width, height: size.height))
             x += size.width + spacing
             rowH = max(rowH, size.height)
         }

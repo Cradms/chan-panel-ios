@@ -241,3 +241,163 @@ struct DigitalKeyView: View {
         busy = false
     }
 }
+
+
+/// 控车页「蓝牙控车」内嵌面板：材料状态、扫描预认证、握手与 8070 控车指令入口。
+struct DigitalKeyPanel: View {
+    @EnvironmentObject var session: AppSession
+
+    @State private var material: DigitalKeyMaterial?
+    @State private var dkSession: DigitalKeySession?
+    @State private var busy = false
+    @State private var status = ""
+    @State private var probe: DigitalKeyProbeResult?
+    @State private var showManager = false
+
+    private let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("蓝牙控车").font(.system(size: 15, weight: .semibold)).foregroundColor(Brand.text)
+                Circle().fill(dotColor).frame(width: 8, height: 8)
+                Text(stateLabel).font(.system(size: 11.5)).foregroundColor(Brand.tertiary)
+                Spacer()
+                Button("管理钥匙") { showManager = true }
+                    .font(.system(size: 12.5, weight: .medium)).foregroundColor(Brand.red)
+            }
+
+            if material == nil {
+                Text("未配置数字钥匙材料。可从 Android 端导出 CHANVK1 后粘贴导入；钥匙只保存在本机 Keychain。")
+                    .font(.system(size: 12.5)).foregroundColor(Brand.secondary)
+                Button {
+                    showManager = true
+                } label: {
+                    Label("导入蓝牙数字钥匙", systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(BrandButtonStyle())
+            } else {
+                Text("SN \(material?.sn.prefix(12) ?? "")… · krIndex \(material?.krindex ?? 0)")
+                    .font(.system(size: 11.5, design: .monospaced)).foregroundColor(Brand.tertiary)
+
+                HStack(spacing: 10) {
+                    Button {
+                        Task { await runProbe() }
+                    } label: {
+                        Text("扫描并预认证")
+                    }
+                    .buttonStyle(BrandButtonStyle(filled: false))
+                    .disabled(busy)
+
+                    Button {
+                        Task { await runHandshake() }
+                    } label: {
+                        Text("完整握手")
+                    }
+                    .buttonStyle(BrandButtonStyle())
+                    .disabled(busy)
+                }
+
+                LazyVGrid(columns: cols, spacing: 8) {
+                    ForEach(DigitalKeyCommand.allCases, id: \.self) { cmd in
+                        Button {
+                            Task { await runCommand(cmd) }
+                        } label: {
+                            Text(cmd.title)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundColor(Brand.text)
+                                .frame(maxWidth: .infinity).frame(height: 38)
+                                .background(Brand.bg)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.stroke))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(busy)
+                    }
+                }
+                .opacity(busy ? 0.55 : 1)
+
+                if busy { ProgressView().frame(maxWidth: .infinity) }
+                if let p = probe {
+                    Text("预认证：\(p.storeDataOK ? "SELECT AID + STORE DATA 已通过" : "STORE DATA 未通过") · 密码学：\(p.cryptoAvailable ? "可用" : "未移植")")
+                        .font(.system(size: 11.5)).foregroundColor(Brand.tertiary)
+                }
+            }
+
+            if !status.isEmpty {
+                Text(status).font(.system(size: 11.5)).foregroundColor(Brand.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(9).background(Brand.bg).clipShape(RoundedRectangle(cornerRadius: 9))
+            }
+            Text("iOS 端实现钥匙导入/导出、BLE 扫描/连接/服务发现、SELECT AID、STORE DATA 预认证及 8070 帧接口。白盒 KDF 属于官方 Android ARM64 库，未随本工程分发；未注入可用密码实现时，0082 握手会返回 cryptoUnavailable。")
+                .font(.system(size: 11)).foregroundColor(Brand.tertiary)
+        }
+        .card(radius: 16, padding: 14)
+        .onAppear { material = try? DigitalKeyUI.store.load() }
+        .sheet(isPresented: $showManager, onDismiss: {
+            material = try? DigitalKeyUI.store.load()
+            dkSession = nil
+        }) {
+            NavigationView { DigitalKeyView() }
+        }
+    }
+
+    private var dotColor: Color {
+        if material == nil { return Brand.tertiary }
+        if probe?.storeDataOK == true { return Brand.green }
+        return Brand.orange
+    }
+
+    private var stateLabel: String {
+        if material == nil { return "未配置" }
+        if probe?.storeDataOK == true { return "已预认证 · 等待完整握手" }
+        return "材料已就绪"
+    }
+
+    private func ensureSession() -> DigitalKeySession? {
+        if let s = dkSession { return s }
+        guard let m = material else { status = "未配置数字钥匙材料"; return nil }
+        let s = DigitalKeySession(material: m)
+        dkSession = s
+        return s
+    }
+
+    private func runProbe() async {
+        guard let s = ensureSession() else { return }
+        busy = true; status = "正在扫描并预认证…"
+        do {
+            let p = try await s.probe(vin: SessionStore.vin, scanDuration: 8)
+            probe = p
+            status = p.storeDataOK ? "预认证完成（SELECT AID + STORE DATA）" : "预认证未完成"
+        } catch {
+            status = "预认证失败：\(error.localizedDescription)"
+        }
+        busy = false
+    }
+
+    private func runHandshake() async {
+        guard let s = ensureSession() else { return }
+        busy = true; status = "正在完整握手…"
+        do {
+            _ = try await s.handshake(vin: SessionStore.vin, scanDuration: 8)
+            status = "握手成功"
+        } catch {
+            status = "握手失败：\(error.localizedDescription)"
+        }
+        busy = false
+    }
+
+    private func runCommand(_ cmd: DigitalKeyCommand) async {
+        guard let s = ensureSession() else { return }
+        busy = true; status = "正在近场控车「\(cmd.title)」…"
+        do {
+            let hs = try await s.handshake(vin: SessionStore.vin, scanDuration: 8)
+            var auth = hs.session
+            let r = try await s.operate(session: &auth, command: cmd, usedCounts: 0)
+            status = r.success ? "「\(cmd.title)」执行成功" : "「\(cmd.title)」未通过（状态 \(r.statusWord.map { String(format: "%04X", $0) } ?? "--")）"
+        } catch {
+            status = "「\(cmd.title)」未执行：\(error.localizedDescription)"
+        }
+        busy = false
+    }
+}

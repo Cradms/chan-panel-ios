@@ -411,7 +411,7 @@ public final class DigitalKeyBLEClient: NSObject, CBCentralManagerDelegate, CBPe
         let token = UUID()
         connectContext = DKConnectContext(token: token, completion: completion)
         logLine("[ble] connecting \(identifier.uuidString) ...")
-        target.connect()
+        central.connect(target, options: nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0.1, timeout)) { [weak self] in
             self?.failConnect(token: token, error: .timeout("连接超时"))
         }
