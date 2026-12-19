@@ -16,6 +16,8 @@ final class AppSession: ObservableObject {
     @Published var errorMessage: String?
     @Published var infoUnread = 0
     @Published var themeMode: Int = SessionStore.themeMode
+    /// 来自桌面小部件 chanpanel://control/<rawValue> 的一次性动作。
+    @Published var pendingWidgetAction: ControlAction?
 
     let api = ChanAPI.shared
 
@@ -118,6 +120,13 @@ final class AppSession: ObservableObject {
     func setTheme(_ mode: Int) {
         themeMode = mode
         SessionStore.themeMode = mode
+    }
+
+    func handleWidgetURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "chanpanel" else { return }
+        let raw = url.pathComponents.last ?? url.host ?? ""
+        guard let action = ControlAction(rawValue: raw) else { return }
+        pendingWidgetAction = action
     }
 
     func updateAlias(_ alias: String) {

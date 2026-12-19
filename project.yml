@@ -11,6 +11,9 @@ targets:
     platform: iOS
     sources:
       - path: ChanPanel
+    dependencies:
+      - target: ChanPanelWidgetExtension
+        embed: true
     settings:
       base:
         INFOPLIST_FILE: ChanPanel/Info.plist
@@ -26,3 +29,23 @@ targets:
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"
         GENERATE_INFOPLIST_FILE: "NO"
+  ChanPanelWidgetExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ChanPanelWidget
+    settings:
+      base:
+        INFOPLIST_FILE: ChanPanelWidget/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.aw1y2z.changan.widget
+        PRODUCT_NAME: ChanPanelWidgetExtension
+        MARKETING_VERSION: "1.3.0"
+        CURRENT_PROJECT_VERSION: "185"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        SKIP_INSTALL: "YES"
+        GENERATE_INFOPLIST_FILE: "NO"
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"

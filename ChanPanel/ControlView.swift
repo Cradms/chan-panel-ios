@@ -47,6 +47,10 @@ struct ControlView: View {
             SessionStore.controlOrder = merged.map { $0.rawValue }
             widths = SessionStore.controlWidths
             if let s = session.status, let t = Double(s.acTemperature), t > 0 { temp = Int(t) }
+            consumeWidgetAction()
+        }
+        .onChange(of: session.pendingWidgetAction) { _ in
+            consumeWidgetAction()
         }
         .overlay(alignment: .bottom) {
             if let t = toast {
@@ -436,6 +440,15 @@ struct ControlView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(target.label)，\(action == .openAir ? "设定 \(temp) 摄氏度" : "")")
+    }
+
+    private func consumeWidgetAction() {
+        guard let action = session.pendingWidgetAction else { return }
+        channel = 0
+        editing = false
+        selectedAction = nil
+        pendingAction = action
+        session.pendingWidgetAction = nil
     }
 
     private func setWidth(_ action: ControlAction, _ n: Int) {

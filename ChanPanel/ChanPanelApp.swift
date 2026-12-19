@@ -34,6 +34,9 @@ struct RootView: View {
             }
         }
         .task { await session.bootstrap() }
+        .onOpenURL { url in
+            session.handleWidgetURL(url)
+        }
     }
 }
 
