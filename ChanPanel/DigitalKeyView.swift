@@ -259,6 +259,7 @@ struct DigitalKeyPanel: View {
     @State private var scannedOnce = false
     @State private var connectingID: UUID?
     @State private var connectedID: UUID?
+    @State private var toolTab = 0
 
     private let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
@@ -266,13 +267,41 @@ struct DigitalKeyPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text("蓝牙控车").font(.system(size: 15, weight: .semibold)).foregroundColor(Brand.text)
-                Circle().fill(dotColor).frame(width: 8, height: 8)
-                Text(stateLabel).font(.system(size: 11.5)).foregroundColor(Brand.tertiary)
+                Circle().fill(toolTab == 0 ? Brand.blue : dotColor).frame(width: 8, height: 8)
+                Text(toolTab == 0 ? "RSSI 自动解锁" : stateLabel)
+                    .font(.system(size: 11.5)).foregroundColor(Brand.tertiary)
                 Spacer()
-                Button("管理钥匙") { showManager = true }
-                    .font(.system(size: 12.5, weight: .medium)).foregroundColor(Brand.red)
+                if toolTab == 1 {
+                    Button("管理钥匙") { showManager = true }
+                        .font(.system(size: 12.5, weight: .medium)).foregroundColor(Brand.red)
+                }
             }
 
+            Picker("", selection: $toolTab) {
+                Text("蓝牙自动解锁").tag(0)
+                Text("官方钥匙诊断").tag(1)
+            }
+            .pickerStyle(.segmented)
+
+            if toolTab == 0 {
+                BleAutoUnlockView()
+            } else {
+                diagnosticContent
+            }
+        }
+        .card(radius: 16, padding: 14)
+        .onAppear { material = try? DigitalKeyUI.store.load() }
+        .sheet(isPresented: $showManager, onDismiss: {
+            material = try? DigitalKeyUI.store.load()
+            dkSession = nil
+        }) {
+            NavigationView { DigitalKeyView() }
+        }
+    }
+
+    /// 4.7.3 `BleKeyActivity + BleKeyClient` 的诊断路径：15 秒扫描 → 点设备 GATT 连接 → 服务/特征/通知诊断。
+    private var diagnosticContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
             scanSection
 
             if material == nil {
@@ -337,20 +366,12 @@ struct DigitalKeyPanel: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(9).background(Brand.bg).clipShape(RoundedRectangle(cornerRadius: 9))
             }
-            Text("iOS 端实现钥匙导入/导出、BLE 扫描/连接/服务发现、SELECT AID、STORE DATA 预认证及 8070 帧接口。白盒 KDF 属于官方 Android ARM64 库，未随本工程分发；未注入可用密码实现时，0082 握手会返回 cryptoUnavailable。")
+            Text("诊断模式：15 秒无过滤扫描 → 点设备直连 GATT → 发现服务/特征并订阅通知。优先引力域 160edd70…；没有已知服务时遍历全部服务取第一个可写/可通知特征（对应 4.7.3 BleKeyClient 兜底）。4.7.3 源码的 FFF0/FFF1/FFF2 是无加密诊断占位，不是已证实官方钥匙 UUID；真实 0082 握手仍待移植，未注入 provider 时会返回 cryptoUnavailable。")
                 .font(.system(size: 11)).foregroundColor(Brand.tertiary)
-        }
-        .card(radius: 16, padding: 14)
-        .onAppear { material = try? DigitalKeyUI.store.load() }
-        .sheet(isPresented: $showManager, onDismiss: {
-            material = try? DigitalKeyUI.store.load()
-            dkSession = nil
-        }) {
-            NavigationView { DigitalKeyView() }
         }
     }
 
-    /// 无需导入钥匙材料也能用：8 秒原生 CoreBluetooth 扫描，展示 RSSI / VIN 命中 / 可连接状态。
+    /// 4.7.3 BleKeyActivity 诊断路径：15 秒原生 CoreBluetooth 无过滤扫描，点设备连接并发现 GATT 服务/特征。
     private var scanSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -374,7 +395,7 @@ struct DigitalKeyPanel: View {
                 .buttonStyle(.plain)
                 .disabled(scanning)
             }
-            Text("8 秒低延迟扫描、不过滤 UUID；优先显示含本车 VIN 的广播，兼容引力域与 4.7.3 的 FFF0 服务。")
+            Text("4.7.3 诊断模式：15 秒无过滤扫描、LOW_LATENCY 等价配置；优先显示含本车 VIN 的广播。点设备后直连 GATT，优先引力域 160edd70…，否则遍历全部服务找第一个可写/可通知特征。")
                 .font(.system(size: 11)).foregroundColor(Brand.tertiary)
 
             if scanning {
@@ -451,7 +472,7 @@ struct DigitalKeyPanel: View {
         connectingID = d.identifier
         connectedID = nil
         scanStatus = "正在连接 \(d.name.isEmpty ? "未命名设备" : d.name)…"
-        client.connect(identifier: d.identifier, timeout: 12) { result in
+        client.connect(identifier: d.identifier, timeout: 15) { result in
             DispatchQueue.main.async {
                 switch result {
                 case .failure(let error):
@@ -459,7 +480,7 @@ struct DigitalKeyPanel: View {
                     scanStatus = "连接失败：\(error.localizedDescription)"
                 case .success:
                     scanStatus = "已连接，正在发现 GATT 服务…"
-                    client.prepareDigitalKeyService(timeout: 12) { gatt in
+                    client.prepareDigitalKeyService(timeout: 15) { gatt in
                         DispatchQueue.main.async {
                             connectingID = nil
                             switch gatt {
@@ -483,10 +504,10 @@ struct DigitalKeyPanel: View {
         discovered = []
         connectingID = nil
         connectedID = nil
-        scanStatus = "准备扫描…"
+        scanStatus = "正在扫描 15 秒…"
         let client = DigitalKeyBLEClient()
         bleClient = client
-        client.startScan(vin: SessionStore.vin.isEmpty ? nil : SessionStore.vin, duration: 8, stopOnVINMatch: false) { result in
+        client.startScan(vin: SessionStore.vin.isEmpty ? nil : SessionStore.vin, duration: 15, stopOnVINMatch: false) { result in
             DispatchQueue.main.async {
                 scanning = false
                 scannedOnce = true

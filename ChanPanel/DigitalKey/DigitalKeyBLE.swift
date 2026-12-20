@@ -196,6 +196,9 @@ private struct DKSetupContext {
     let completion: (Result<DigitalKeyGATTProfile, DigitalKeyBLEError>) -> Void
     var service: CBService?
     var subscribedCharacteristic: CBCharacteristic?
+    var remainingServices: Int = 0
+    var fallbackWrite: CBCharacteristic?
+    var fallbackIndicate: CBCharacteristic?
 }
 
 private struct DKWriteContext {
@@ -715,52 +718,98 @@ public final class DigitalKeyBLEClient: NSObject, CBCentralManagerDelegate, CBPe
         }
         let services = peripheral.services ?? []
         logLine("[ble] services: \(services.map { $0.uuid.uuidString }.joined(separator: ", "))")
-        // 优先引力域官方 GATT；也兼容长安车控 4.7.3 的 FFF0/FFF1/FFF2 数字钥匙服务。
-        guard let service = services.first(where: { $0.uuid == DigitalKeyBLEClient.serviceUUID })
-                ?? services.first(where: { $0.uuid == DigitalKeyBLEClient.caServiceUUID }) else {
+        // 4.7.3 BleKeyClient 顺序：优先配置的 160edd70…/FFF0；服务不存在时遍历全部服务，按可写/可通知特征兜底。
+        if let preferred = services.first(where: { $0.uuid == DigitalKeyBLEClient.serviceUUID })
+            ?? services.first(where: { $0.uuid == DigitalKeyBLEClient.caServiceUUID }) {
+            setupContext?.service = preferred
+            setupContext?.remainingServices = 1
+            logLine("[ble] preferred service \(preferred.uuid.uuidString), discovering characteristics ...")
+            peripheral.discoverCharacteristics(nil, for: preferred)
+        } else if !services.isEmpty {
+            setupContext?.service = nil
+            setupContext?.remainingServices = services.count
+            setupContext?.fallbackWrite = nil
+            setupContext?.fallbackIndicate = nil
+            logLine("[ble] no preferred service; generic fallback across \(services.count) services ...")
+            for service in services { peripheral.discoverCharacteristics(nil, for: service) }
+        } else {
             failSetup(token: ctx.token, error: .serviceNotFound)
-            return
         }
-        setupContext?.service = service
-        logLine("[ble] digital-key service found, discovering characteristics ...")
-        peripheral.discoverCharacteristics(nil, for: service)
     }
 
     public func peripheral(_ peripheral: CBPeripheral,
                            didDiscoverCharacteristicsFor service: CBService,
                            error: Error?) {
-        guard let ctx = setupContext, peripheral === self.peripheral,
-              let selected = ctx.service, service === selected else { return }
-        if let error = error {
-            failSetup(token: ctx.token, error: .connectFailed(error.localizedDescription))
+        guard let ctx = setupContext, peripheral === self.peripheral else { return }
+
+        if let selected = ctx.service {
+            guard service === selected else { return }
+            if let error = error {
+                failSetup(token: ctx.token, error: .connectFailed(error.localizedDescription))
+                return
+            }
+            let chars = service.characteristics ?? []
+            logChars(chars, service: service)
+            let isCAProfile = service.uuid == DigitalKeyBLEClient.caServiceUUID
+            let expectedWrite = isCAProfile ? DigitalKeyBLEClient.caWriteCharacteristicUUID : DigitalKeyBLEClient.writeCharacteristicUUID
+            let expectedIndicate = isCAProfile ? DigitalKeyBLEClient.caIndicateCharacteristicUUID : DigitalKeyBLEClient.indicateCharacteristicUUID
+            let write = chars.first(where: { $0.uuid == expectedWrite })
+                ?? chars.first(where: { $0.properties.contains(.write) || $0.properties.contains(.writeWithoutResponse) })
+            let indicate = chars.first(where: { $0.uuid == expectedIndicate })
+                ?? chars.first(where: { $0.properties.contains(.indicate) || $0.properties.contains(.notify) })
+            guard let writeChar = write else {
+                failSetup(token: ctx.token, error: .writeCharacteristicMissing)
+                return
+            }
+            guard let indicateChar = indicate else {
+                failSetup(token: ctx.token, error: .indicateCharacteristicMissing)
+                return
+            }
+            activateCharacteristics(write: writeChar, indicate: indicateChar, peripheral: peripheral)
             return
         }
-        let chars = service.characteristics ?? []
-        let summary = chars.map { "\($0.uuid.uuidString)(0x\(String($0.properties.rawValue, radix: 16)))" }
-            .joined(separator: ", ")
-        logLine("[ble] characteristics: \(summary)")
 
-        let isCAProfile = service.uuid == DigitalKeyBLEClient.caServiceUUID
-        let expectedWrite = isCAProfile ? DigitalKeyBLEClient.caWriteCharacteristicUUID : DigitalKeyBLEClient.writeCharacteristicUUID
-        let expectedIndicate = isCAProfile ? DigitalKeyBLEClient.caIndicateCharacteristicUUID : DigitalKeyBLEClient.indicateCharacteristicUUID
-        let write = chars.first(where: { $0.uuid == expectedWrite })
-            ?? chars.first(where: { $0.properties.contains(.write) || $0.properties.contains(.writeWithoutResponse) })
-        let indicate = chars.first(where: { $0.uuid == expectedIndicate })
-            ?? chars.first(where: { $0.properties.contains(.indicate) || $0.properties.contains(.notify) })
-
-        guard let writeChar = write else {
+        // Generic fallback：每个 service 回调一次，挑第一个可写和第一个可通知特征。
+        if let error = error {
+            logLine("[ble] fallback service \(service.uuid.uuidString) characteristics error: \(error.localizedDescription)")
+        } else {
+            let chars = service.characteristics ?? []
+            logChars(chars, service: service)
+            if setupContext?.fallbackWrite == nil {
+                setupContext?.fallbackWrite = chars.first(where: { $0.properties.contains(.write) || $0.properties.contains(.writeWithoutResponse) })
+            }
+            if setupContext?.fallbackIndicate == nil {
+                setupContext?.fallbackIndicate = chars.first(where: { $0.properties.contains(.indicate) || $0.properties.contains(.notify) })
+            }
+        }
+        guard var mutableCtx = setupContext, mutableCtx.token == ctx.token else { return }
+        mutableCtx.remainingServices = max(0, mutableCtx.remainingServices - 1)
+        setupContext = mutableCtx
+        guard mutableCtx.remainingServices == 0 else { return }
+        guard let writeChar = mutableCtx.fallbackWrite else {
             failSetup(token: ctx.token, error: .writeCharacteristicMissing)
             return
         }
-        guard let indicateChar = indicate else {
+        guard let indicateChar = mutableCtx.fallbackIndicate else {
             failSetup(token: ctx.token, error: .indicateCharacteristicMissing)
             return
         }
-        writeCharacteristic = writeChar
-        indicateCharacteristic = indicateChar
-        setupContext?.subscribedCharacteristic = indicateChar
-        logLine("[ble] write=\(writeChar.uuid.uuidString) indicate=\(indicateChar.uuid.uuidString), subscribing ...")
-        peripheral.setNotifyValue(true, for: indicateChar)
+        logLine("[ble] generic fallback selected write=\(writeChar.uuid.uuidString) notify=\(indicateChar.uuid.uuidString)")
+        activateCharacteristics(write: writeChar, indicate: indicateChar, peripheral: peripheral)
+    }
+
+    private func logChars(_ chars: [CBCharacteristic], service: CBService) {
+        let summary = chars.map { "\($0.uuid.uuidString)(0x\(String($0.properties.rawValue, radix: 16)))" }
+            .joined(separator: ", ")
+        logLine("[ble] characteristics \(service.uuid.uuidString): \(summary)")
+    }
+
+    private func activateCharacteristics(write: CBCharacteristic, indicate: CBCharacteristic, peripheral: CBPeripheral) {
+        writeCharacteristic = write
+        indicateCharacteristic = indicate
+        setupContext?.subscribedCharacteristic = indicate
+        logLine("[ble] write=\(write.uuid.uuidString) indicate=\(indicate.uuid.uuidString), subscribing ...")
+        peripheral.setNotifyValue(true, for: indicate)
     }
 
     public func peripheral(_ peripheral: CBPeripheral,

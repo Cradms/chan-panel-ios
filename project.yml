@@ -18,8 +18,8 @@ targets:
         INFOPLIST_FILE: ChanPanel/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: io.github.aw1y2z.changan
         PRODUCT_NAME: ChanPanel
-        MARKETING_VERSION: "1.5.2"
-        CURRENT_PROJECT_VERSION: "190"
+        MARKETING_VERSION: "1.6.0"
+        CURRENT_PROJECT_VERSION: "191"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         ENABLE_BITCODE: "NO"
