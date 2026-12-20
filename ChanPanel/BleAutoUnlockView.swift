@@ -126,7 +126,7 @@ struct BleAutoUnlockView: View {
                 Text("未发现 BLE 广播。确认手机蓝牙已开启并靠近车端后重试。")
                     .font(.system(size: 11.5)).foregroundColor(Brand.orange)
             }
-            ForEach(sorted) { d in
+            ForEach(sorted, id: \.identifier) { d in
                 let bound = d.identifier.uuidString == monitor.boundIdentifier
                 Button { monitor.bind(d) } label: {
                     HStack(spacing: 8) {
