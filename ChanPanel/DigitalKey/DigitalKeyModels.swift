@@ -9,7 +9,8 @@
 //    - VKeySeal.kt     Android Keystore 密封（iOS 侧改为 Keychain 直接保存）
 //
 //  CHANVK1 封装与安卓逐字节兼容：
-//      "CHANVK1:" + Base64( "wrapkey|privkey|kcom|krindex|discval|sn|personid|cywallid[|cert]" )
+//      "CHANVK1:" + Base64( "wrapkey|privkey|kcom|krindex|discval|sn|personid|cywallid|cert[|shared]" )
+//  1.1.5 起末尾 shared 为布尔；旧 8/9 段输入缺省 shared=false（车主钥匙）。
 //  另外兼容：
 //    - JSON：扁平对象，或 {"vkey": {...}} / {"material": {...}} / {"data": {...}}
 //            字段名大小写、下划线、点号不敏感；接受常见别名（keyComDeriveData->discval 等）
@@ -134,6 +135,8 @@ public struct DigitalKeyMaterial: Codable, Equatable {
     public var cywallid: String
     /// 钥匙证书，`7f2182017e…`（可选；没有证书只能解锁/锁车/车窗，不能点火）。
     public var cert: String
+    /// Android 1.1.5 引入的共享钥匙标记；车主钥匙为 false，共享钥匙通常没有 wrapkey。
+    public var shared: Bool = false
 
     public init(wrapkey: String,
                 privkey: String = "",
@@ -143,7 +146,8 @@ public struct DigitalKeyMaterial: Codable, Equatable {
                 sn: String,
                 personid: String,
                 cywallid: String,
-                cert: String = "") {
+                cert: String = "",
+                shared: Bool = false) {
         self.wrapkey = wrapkey
         self.privkey = privkey
         self.kcom = kcom
@@ -153,20 +157,58 @@ public struct DigitalKeyMaterial: Codable, Equatable {
         self.personid = personid
         self.cywallid = cywallid
         self.cert = cert
+        self.shared = shared
     }
 
-    /// 与安卓 `VKeyConfig.Material.valid()` 等价的必填检查。
+    private enum CodingKeys: String, CodingKey {
+        case wrapkey, privkey, kcom, krindex, discval, sn, personid, cywallid, cert, shared
+    }
+
+    /// 兼容 1.1.5 之前不含 `shared` 的旧 JSON；缺省按车主钥匙处理。
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        wrapkey = try c.decode(String.self, forKey: .wrapkey)
+        privkey = try c.decodeIfPresent(String.self, forKey: .privkey) ?? ""
+        kcom = try c.decode(String.self, forKey: .kcom)
+        krindex = try c.decode(Int.self, forKey: .krindex)
+        discval = try c.decode(String.self, forKey: .discval)
+        sn = try c.decode(String.self, forKey: .sn)
+        personid = try c.decode(String.self, forKey: .personid)
+        cywallid = try c.decode(String.self, forKey: .cywallid)
+        cert = try c.decodeIfPresent(String.self, forKey: .cert) ?? ""
+        shared = try c.decodeIfPresent(Bool.self, forKey: .shared) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(wrapkey, forKey: .wrapkey)
+        try c.encode(privkey, forKey: .privkey)
+        try c.encode(kcom, forKey: .kcom)
+        try c.encode(krindex, forKey: .krindex)
+        try c.encode(discval, forKey: .discval)
+        try c.encode(sn, forKey: .sn)
+        try c.encode(personid, forKey: .personid)
+        try c.encode(cywallid, forKey: .cywallid)
+        try c.encode(cert, forKey: .cert)
+        try c.encode(shared, forKey: .shared)
+    }
+
+    /// 与 Android 1.1.5 的 `Lyf0.b()` 等价：
+    /// 车主钥匙要求 wrapkey/kcom/sn/discval/cywallid/personid；
+    /// 共享钥匙只要求 kcom/sn/discval/cywallid/personid，wrapkey 可以为空。
     public var isValid: Bool {
-        !wrapkey.isEmpty && !kcom.isEmpty && !sn.isEmpty && !discval.isEmpty
+        let common = !kcom.isEmpty && !sn.isEmpty && !discval.isEmpty
             && !cywallid.isEmpty && !personid.isEmpty
+        return shared ? common : (!wrapkey.isEmpty && common)
     }
 
-    /// 比 isValid 更严：还要求 privkey 存在（握手登记 sdk 时需要）。
+    /// 比 isValid 更严：还要求 privkey 存在（本地登记 SDK 时需要）。
+    /// 共享材料若没有 privkey 仍可通过 isValid 导入，但是否能接入具体 provider 由 provider 决定。
     public var isComplete: Bool { isValid && !privkey.isEmpty }
 
     public var missingFields: [String] {
         var out: [String] = []
-        if wrapkey.isEmpty { out.append("wrapkey") }
+        if !shared && wrapkey.isEmpty { out.append("wrapkey") }
         if kcom.isEmpty { out.append("kcom") }
         if sn.isEmpty { out.append("sn") }
         if discval.isEmpty { out.append("discval") }
@@ -207,7 +249,7 @@ public struct DigitalKeyMaterial: Codable, Equatable {
     public var logSummary: String {
         "krindex=\(krindex) wrapkey=\(wrapkey.count)hex privkey=\(privkey.count)hex "
             + "kcom=\(kcom.count)hex discval=\(discval.count)hex sn=\(sn.count)hex "
-            + "personid=\(personid.count)hex cywallid=\(cywallid.count)ch cert=\(cert.count)hex"
+            + "personid=\(personid.count)hex cywallid=\(cywallid.count)ch cert=\(cert.count)hex shared=\(shared)"
     }
 
     /// 归一化（十六进制字段小写去分隔符；cywallid 保留连字符但小写）。
@@ -229,9 +271,11 @@ public struct DigitalKeyMaterial: Codable, Equatable {
 // MARK: - Export
 
 public extension DigitalKeyMaterial {
-    /// 与安卓 `VKeyConfig.pack()` 相同的 9 段 CHANVK1 封装（cert 为空也保留末尾 `|`）。
+    /// 与 Android 1.1.5 的 `hh.y(Lyf0)` 相同的 10 段 CHANVK1 封装：
+    /// `wrapkey|privkey|kcom|krindex|discval|sn|personid|cywallid|cert|shared`。
     func exportCHANVK1() -> String {
-        let raw = [wrapkey, privkey, kcom, String(krindex), discval, sn, personid, cywallid, cert]
+        let raw = [wrapkey, privkey, kcom, String(krindex), discval, sn, personid, cywallid, cert,
+                   shared ? "true" : "false"]
             .joined(separator: "|")
         return "CHANVK1:" + Data(raw.utf8).base64EncodedString()
     }
@@ -248,6 +292,7 @@ public extension DigitalKeyMaterial {
             "vkey.cywallid=\(cywallid)"
         ]
         if !cert.isEmpty { lines.append("vkey.cert=\(cert)") }
+        if shared { lines.append("vkey.shared=true") }
         return lines.joined(separator: "\n")
     }
 
@@ -261,7 +306,8 @@ public extension DigitalKeyMaterial {
             "sn": sn,
             "personid": personid,
             "cywallid": cywallid,
-            "cert": cert
+            "cert": cert,
+            "shared": shared
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted, .sortedKeys]),
               let text = String(data: data, encoding: .utf8) else { return "{}" }
@@ -284,7 +330,8 @@ public enum DigitalKeyMaterialParser {
                "certificateserial", "certificateserialnumber", "vkeysn"],
         "personid": ["personid", "person", "useridhashdata", "userhash", "vkeypersonid"],
         "cywallid": ["cywallid", "cywall", "vkeycywallid"],
-        "cert": ["cert", "certificate", "certhex", "vkeycert"]
+        "cert": ["cert", "certificate", "certhex", "vkeycert"],
+        "shared": ["shared", "isshared", "sharekey", "sharedkey", "vkeyshared"]
     ]
 
     public static func detectFormat(_ text: String) -> DigitalKeyMaterialFormat? {
@@ -336,7 +383,9 @@ public enum DigitalKeyMaterialParser {
             sn: parts[5],
             personid: parts[6],
             cywallid: parts[7],
-            cert: parts.count > 8 ? parts[8] : ""
+            cert: parts.count > 8 ? parts[8] : "",
+            shared: parts.count > 9
+                && parts[9].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "true"
         )
         return try canonicalized(m)
     }
@@ -445,6 +494,13 @@ public enum DigitalKeyMaterialParser {
             idx = 0
         }
 
+        func boolValue(_ field: String) -> Bool {
+            guard let raw = value(field)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else {
+                return false
+            }
+            return raw == "true" || raw == "1" || raw == "yes"
+        }
+
         let m = DigitalKeyMaterial(
             wrapkey: value("wrapkey") ?? "",
             privkey: value("privkey") ?? "",
@@ -454,31 +510,37 @@ public enum DigitalKeyMaterialParser {
             sn: value("sn") ?? "",
             personid: value("personid") ?? "",
             cywallid: value("cywallid") ?? "",
-            cert: value("cert") ?? ""
+            cert: value("cert") ?? "",
+            shared: boolValue("shared")
         )
         return try canonicalized(m)
     }
 
-    /// 必填检查 + 十六进制归一化。规则与安卓 valid() 对齐：
-    /// wrapkey / kcom / sn / discval / cywallid / personid 必填；privkey、cert 可缺省。
+    /// 必填检查 + 十六进制归一化。规则对齐 Android 1.1.5 的 `Lyf0.b()`：
+    /// 公共必填 kcom/sn/discval/cywallid/personid；车主钥匙（shared=false）另需 wrapkey；
+    /// 共享钥匙（shared=true）允许 wrapkey 为空；privkey、cert 可缺省。
     private static func canonicalized(_ raw: DigitalKeyMaterial) throws -> DigitalKeyMaterial {
-        let required: [(String, String)] = [
-            ("wrapkey", raw.wrapkey),
+        var required: [(String, String)] = [
             ("kcom", raw.kcom),
             ("discval", raw.discval),
             ("sn", raw.sn),
             ("personid", raw.personid),
             ("cywallid", raw.cywallid)
         ]
+        if !raw.shared { required.append(("wrapkey", raw.wrapkey)) }
         for (name, v) in required where v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             throw DigitalKeyMaterialError.missingField(name)
         }
 
         var m = raw
-        guard let wrap = DigitalKeyHex.normalized(raw.wrapkey) else {
-            throw DigitalKeyMaterialError.invalidHex("wrapkey")
+        if raw.wrapkey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            m.wrapkey = ""
+        } else {
+            guard let wrap = DigitalKeyHex.normalized(raw.wrapkey) else {
+                throw DigitalKeyMaterialError.invalidHex("wrapkey")
+            }
+            m.wrapkey = wrap
         }
-        m.wrapkey = wrap
 
         if !raw.privkey.isEmpty {
             guard let p = DigitalKeyHex.normalized(raw.privkey) else {

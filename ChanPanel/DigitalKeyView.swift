@@ -47,7 +47,7 @@ struct DigitalKeyView: View {
     private var importCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("导入蓝牙数字钥匙").font(.system(size: 16, weight: .semibold)).foregroundColor(Brand.text)
-            Text("粘贴 CHANVK1:…、JSON，或 local.properties 里的 vkey.* 多行。钥匙只保存在本机 Keychain。")
+            Text("粘贴 CHANVK1:…、JSON，或 local.properties 里的 vkey.* 多行。兼容 Android 1.1.5 的 10 段 CHANVK1（含 shared）及旧 8/9 段格式；钥匙只保存在本机 Keychain。")
                 .font(.system(size: 12.5)).foregroundColor(Brand.secondary)
             TextEditor(text: $importText)
                 .font(.system(size: 12, design: .monospaced))
@@ -80,7 +80,10 @@ struct DigitalKeyView: View {
             keyRow("SN", m.sn)
             keyRow("krIndex", "\(m.krindex)")
             keyRow("cywallId", m.cywallid)
-            keyRow("wrapkey", String(m.wrapkey.prefix(16)) + "…")
+            keyRow("共享钥匙", m.shared ? "是（无本地 wrapkey）" : "否")
+            if !m.wrapkey.isEmpty {
+                keyRow("wrapkey", String(m.wrapkey.prefix(16)) + "…")
+            }
             HStack(spacing: 10) {
                 Button("导出钥匙") {
                     UIPasteboard.general.string = m.exportCHANVK1()
